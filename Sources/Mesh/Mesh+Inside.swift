@@ -93,7 +93,7 @@ extension Mesh.Star {
     @inlinable
     static func cross(_ a: Offset, _ b: Offset) -> Scalar { a.x * b.y - a.y * b.x }
 
-    // WHY: steps as a list, not a walk taking a typed-throws closure: SILGen crash, rule-codes/Issues#340
+    // WHY: steps as a list, not a walk taking a typed-throws closure: SILGen crash, rule-codes/toolchain-issues#77
     @inlinable
     static func steps(_ curves: [Bezier<Plane>], around centre: Plane) -> [Step] {
         curves.enumerated().flatMap { curve, bezier in
