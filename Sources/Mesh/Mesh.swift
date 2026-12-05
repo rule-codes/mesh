@@ -354,7 +354,7 @@ extension Mesh {
     /// cells or turn inside out.
     @inlinable
     public static func cells<Scalar: BinaryFloatingPoint, Failure: Swift::Error>(
-        on face: Ngon<4, Point<3, Scalar>>,
+        on face: Polygon<Point<3, Scalar>>.Ngon<4>,
         columns: Cardinal,
         rows: Cardinal,
         inset: (width: Scalar, height: Scalar),

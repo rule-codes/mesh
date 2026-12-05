@@ -10,8 +10,8 @@ extension `Mesh Tests` {
         private let box = Mesh<Position>.box(lower: Point(x: 0, y: 0, z: 0), upper: Point(x: 2, y: 3, z: 4))
 
         /// The side toward lower x: columns run along z, four of them, and rows along y, three of them.
-        private var side: Ngon<4, Position> {
-            get throws { try Ngon(box.polygon(at: Index(Ordinal(0)))) }
+        private var side: Polygon<Position>.Ngon<4> {
+            get throws { try Polygon<Position>.Ngon<4>(box.polygon(at: Index(Ordinal(0)))) }
         }
 
         /// A pattern of cells: none in row 1, and gaps elsewhere.
@@ -65,7 +65,7 @@ extension `Mesh Tests` {
         func `Winding and normals agree with the face on every side of a box`() throws {
             let normals = box.normals(per: .face) as [Vector<3, Double>]
             for (position, normal) in zip(box.faces.indices, normals) {
-                let face = try Ngon<4, Position>(box.polygon(at: Index(Ordinal(UInt(position)))))
+                let face = try Polygon<Position>.Ngon<4>(box.polygon(at: Index(Ordinal(UInt(position)))))
                 for span in Mesh<Position>.Span.allCases {
                     let mesh = Mesh<Position>.cells(on: face, columns: 3, rows: 2, inset: (0.1, 0.2), per: span) { _, _ in true }
                     let quads: [Vector<3, Double>] = mesh.normals(per: .face)
