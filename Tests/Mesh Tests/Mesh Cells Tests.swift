@@ -100,7 +100,7 @@ extension `Mesh Tests` {
         func `A failing choice stops with its own error`() throws {
             struct Stop: Swift.Error, Equatable {}
             #expect(throws: Stop()) {
-                try Mesh<Position>.cells(on: side, columns: 4, rows: 3, inset: Self.inset) { (_, row) throws(Stop) -> Bool in
+                try Mesh<Position>.cells(on: side, columns: 4, rows: 3, inset: Self.inset) { _, row throws(Stop) -> Bool in
                     if Int(bitPattern: row) == 2 { throw Stop() }
                     return true
                 }

@@ -17,7 +17,7 @@ extension Mesh {
                 try patch.column(at: Parameter(column) / Parameter(columnCells), interpolating: interpolate)
             )
         }
-        try self.init(columns: columns, rows: rows) { (column, row) throws(Failure) in
+        try self.init(columns: columns, rows: rows) { column, row throws(Failure) in
             try curves[column].value(at: Parameter(Int(bitPattern: row)) / rowCells, interpolating: interpolate)
         }
     }
