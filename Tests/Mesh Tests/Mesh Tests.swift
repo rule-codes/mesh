@@ -228,7 +228,7 @@ extension `Mesh Tests` {
             for (vertex, normal) in zip(cube.vertices, cube.normals(per: .vertex)) {
                 #expect(abs(`Mesh Tests`.length(normal) - 1) < 1e-15)
                 (0..<3).forEach { axis in
-                    #expect(abs(normal[axis] - (vertex[axis] == 1 ? third : -third)) < 1e-15)
+                    #expect(abs(normal[Ordinal(UInt(axis))] - (vertex[Ordinal(UInt(axis))] == 1 ? third : -third)) < 1e-15)
                 }
             }
         }

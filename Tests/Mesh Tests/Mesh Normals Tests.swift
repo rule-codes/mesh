@@ -116,7 +116,7 @@ extension `Mesh Tests` {
             #expect(mesh.triangles == Cardinal(UInt(2 * Self.quads.count)))
             let whole = Self.total(mesh.areas())
             let split = Self.total(mesh.triangulated.areas())
-            (0..<3).forEach { axis in #expect(abs(whole[axis] - split[axis]) < 1e-12) }
+            (0..<3).forEach { axis in #expect(abs(whole[Ordinal(UInt(axis))] - split[Ordinal(UInt(axis))]) < 1e-12) }
         }
 
         @Test
@@ -136,7 +136,7 @@ extension `Mesh Tests` {
             let separate = Mesh(Self.quads)
             let smoothed: [Vector<3, Double>] = separate.normals(per: .face, from: .vertex)
             let flat: [Vector<3, Double>] = separate.normals(per: .face)
-            zip(smoothed, flat).forEach { a, b in (0..<3).forEach { #expect(abs(a[$0] - b[$0]) < 1e-12) } }
+            zip(smoothed, flat).forEach { a, b in (0..<3).forEach { #expect(abs(a[Ordinal(UInt($0))] - b[Ordinal(UInt($0))]) < 1e-12) } }
             let box = Mesh<Position>.box(lower: Position(x: 0, y: 0, z: 0), upper: Position(x: 1, y: 1, z: 1))
             let rounded: [Vector<3, Double>] = box.normals(per: .face, from: .vertex)
             let sides: [Vector<3, Double>] = box.normals(per: .face)
