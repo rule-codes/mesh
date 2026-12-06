@@ -40,8 +40,8 @@ extension Mesh.Volume {
             face.vertices.map { Int(bitPattern: $0) }.sorted()
         }
         var uses: [[Int]: Int] = [:]
-        cells.forEach { cell in
-            cell.faces.forEach { uses[key($0), default: 0] += 1 }
+        for cell in cells {
+            for element in cell.faces { uses[key(element), default: 0] += 1 }
         }
         return Mesh(
             validated: vertices,
@@ -64,7 +64,7 @@ extension Mesh.Volume where Vertex: Hashable {
         var kept: [Vertex] = []
         var renamed: [Index<Vertex>] = []
         renamed.reserveCapacity(vertices.count)
-        vertices.forEach { vertex in
+        for vertex in vertices {
             if let index = first[vertex] {
                 renamed.append(Self.index(index))
             } else {
@@ -105,7 +105,7 @@ extension Mesh.Volume {
                     y: Vector<3, Scalar>(repeating: 0),
                     z: Vector<3, Scalar>(repeating: 0)
                 )
-                zip(corners, signs).forEach { corner, sign in
+                for (corner, sign) in zip(corners, signs) {
                     let (u, v, w) = (1 + sign.x * point.x, 1 + sign.y * point.y, 1 + sign.z * point.z)
                     columns.x += corner.scaled(by: sign.x * v * w / 8)
                     columns.y += corner.scaled(by: sign.y * u * w / 8)
@@ -148,16 +148,16 @@ extension Mesh.Volume {
         let width = top.vertices.count
         var vertices: [Vertex] = []
         vertices.reserveCapacity(width * (count + 1))
-        (0...count).forEach { layer in
+        for layer in (0...count) {
             let share = Scalar(-layer) / Scalar(count)
-            zip(top.vertices, depths).forEach { point, depth in
+            for (point, depth) in zip(top.vertices, depths) {
                 vertices.append(Point(x: point.x, y: point.y, z: depth * share))
             }
         }
         var cells: [Cell] = []
         cells.reserveCapacity(top.faces.count * count)
-        (0..<count).forEach { layer in
-            top.faces.forEach { face in
+        for layer in (0..<count) {
+            for face in top.faces {
                 let upper = face.vertices.map { Self.index(layer * width + Int(bitPattern: $0)) }
                 let lower = face.vertices.map { Self.index((layer + 1) * width + Int(bitPattern: $0)) }
                 cells.append(Cell(validated: lower + upper))
@@ -223,18 +223,18 @@ extension Mesh.Volume {
         let lines = count + 1
         for block in blocks {
             let start = vertices.count
-            (0...count).forEach { k in
-                (0...count).forEach { j in
-                    (0...count).forEach { i in vertices.append(block(i, j, k)) }
+            for k in (0...count) {
+                for j in (0...count) {
+                    for i in (0...count) { vertices.append(block(i, j, k)) }
                 }
             }
             func at(_ i: Int, _ j: Int, _ k: Int) -> Index<Vertex> {
                 Self.index(start + (k * lines + j) * lines + i)
             }
             var made: [Cell] = []
-            (0..<count).forEach { k in
-                (0..<count).forEach { j in
-                    (0..<count).forEach { i in
+            for k in (0..<count) {
+                for j in (0..<count) {
+                    for i in (0..<count) {
                         made.append(
                             Cell(validated: [
                                 at(i, j, k), at(i + 1, j, k), at(i + 1, j + 1, k), at(i, j + 1, k),

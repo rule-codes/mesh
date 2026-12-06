@@ -227,7 +227,7 @@ extension `Mesh Tests` {
             let third = (1.0 / 3).squareRoot()
             for (vertex, normal) in zip(cube.vertices, cube.normals(per: .vertex)) {
                 #expect(abs(`Mesh Tests`.length(normal) - 1) < 1e-15)
-                (0..<3).forEach { axis in
+                for axis in (0..<3) {
                     #expect(abs(normal[Ordinal(UInt(axis))] - (vertex[Ordinal(UInt(axis))] == 1 ? third : -third)) < 1e-15)
                 }
             }
@@ -432,8 +432,8 @@ extension `Mesh Tests` {
             #expect(mesh.faces.count == 8)
             #expect(mesh.faces[0].vertices == [0, 1, 6, 5])
             #expect(mesh.faces[7].vertices == [8, 9, 14, 13])
-            (0...2).forEach { row in
-                (0...4).forEach { column in
+            for row in (0...2) {
+                for column in (0...4) {
                     let value = patch.value(at: Double(column) / 4, Double(row) / 2, interpolating: mix)
                     #expect(mesh.vertices[row * 5 + column] == value)
                 }
@@ -448,7 +448,7 @@ extension `Mesh Tests` {
             #expect(mesh.vertices[6] == Point(x: 3, y: 0, z: 0))
             #expect(mesh.vertices[42] == Point(x: 0, y: 3, z: 0))
             #expect(mesh.vertices[48] == Point(x: 3, y: 3, z: 0))
-            (0...6).forEach { step in
+            for step in (0...6) {
                 let t = Double(step) / 6
                 #expect(mesh.vertices[step] == patch.rows[0].value(at: t, interpolating: mix))
                 #expect(mesh.vertices[42 + step] == patch.rows[3].value(at: t, interpolating: mix))

@@ -38,7 +38,7 @@ extension `Mesh Tests` {
                 parallels: Cardinal(UInt(parallels))
             )
             let normals: [Vector<3, Double>] = sphere.normals(per: .vertex)
-            zip(sphere.vertices, normals).forEach { vertex, normal in
+            for (vertex, normal) in zip(sphere.vertices, normals) {
                 #expect(abs(normal.dot(normal) - 1) < 1e-12)
                 // Measured worst case on these spheres: under 1e-14 radians.
                 #expect(Self.angle(normal, vertex.coordinates) < 1e-12)
@@ -55,7 +55,7 @@ extension `Mesh Tests` {
             }
             let plane = Self.cross(along, across)
             let normals: [Vector<3, Double>] = grid.normals(per: .vertex)
-            normals.forEach { normal in #expect(Self.angle(normal, plane) < 1e-12) }
+            for normal in normals { #expect(Self.angle(normal, plane) < 1e-12) }
         }
 
         @Test
@@ -63,7 +63,7 @@ extension `Mesh Tests` {
             let cube = Mesh<Position>.box(lower: Position(x: -3, y: 1, z: 2), upper: Position(x: -1, y: 3, z: 4))
             let centre = Vector<3, Double>(x: -2, y: 2, z: 3)
             let normals: [Vector<3, Double>] = cube.normals(per: .vertex)
-            zip(cube.vertices, normals).forEach { vertex, normal in
+            for (vertex, normal) in zip(cube.vertices, normals) {
                 #expect(Self.angle(normal, vertex.coordinates - centre) < 1e-15)
             }
         }
@@ -82,7 +82,7 @@ extension `Mesh Tests` {
             let expected: [Vector<3, Double>] = plain.normals(per: .vertex)
             let normals: [Vector<3, Double>] = degenerate.normals(per: .vertex)
             #expect(normals[0] == expected[0])
-            normals.forEach { normal in #expect(normal.x.isFinite && normal.y.isFinite && normal.z.isFinite) }
+            for normal in normals { #expect(normal.x.isFinite && normal.y.isFinite && normal.z.isFinite) }
         }
 
         @Test
@@ -116,7 +116,7 @@ extension `Mesh Tests` {
             #expect(mesh.triangles == Cardinal(UInt(2 * Self.quads.count)))
             let whole = Self.total(mesh.areas())
             let split = Self.total(mesh.triangulated.areas())
-            (0..<3).forEach { axis in #expect(abs(whole[Ordinal(UInt(axis))] - split[Ordinal(UInt(axis))]) < 1e-12) }
+            for axis in (0..<3) { #expect(abs(whole[Ordinal(UInt(axis))] - split[Ordinal(UInt(axis))]) < 1e-12) }
         }
 
         @Test
@@ -124,7 +124,7 @@ extension `Mesh Tests` {
             let sphere = Mesh<Position>.sphere(radius: 2, meridians: 24, parallels: 12)
             let normals: [Vector<3, Double>] = sphere.normals(per: .face, from: .vertex)
             #expect(normals.count == sphere.faces.count)
-            zip(sphere.faces, normals).forEach { face, normal in
+            for (face, normal) in zip(sphere.faces, normals) {
                 #expect(abs(normal.dot(normal) - 1) < 1e-12)
                 let centre = face.vertices.reduce(Vector<3, Double>(repeating: 0)) { $0 + sphere.vertices[$1].coordinates }
                 #expect(normal.dot(centre) > 0)
@@ -136,11 +136,11 @@ extension `Mesh Tests` {
             let separate = Mesh(Self.quads)
             let smoothed: [Vector<3, Double>] = separate.normals(per: .face, from: .vertex)
             let flat: [Vector<3, Double>] = separate.normals(per: .face)
-            zip(smoothed, flat).forEach { a, b in (0..<3).forEach { #expect(abs(a[Ordinal(UInt($0))] - b[Ordinal(UInt($0))]) < 1e-12) } }
+            for (a, b) in zip(smoothed, flat) { for element in (0..<3) { #expect(abs(a[Ordinal(UInt(element))] - b[Ordinal(UInt(element))]) < 1e-12) } }
             let box = Mesh<Position>.box(lower: Position(x: 0, y: 0, z: 0), upper: Position(x: 1, y: 1, z: 1))
             let rounded: [Vector<3, Double>] = box.normals(per: .face, from: .vertex)
             let sides: [Vector<3, Double>] = box.normals(per: .face)
-            zip(rounded, sides).forEach { a, b in
+            for (a, b) in zip(rounded, sides) {
                 #expect(abs(a.dot(a) - 1) < 1e-12)
                 #expect(abs(a.dot(b) - 1) < 1e-12)
             }

@@ -53,7 +53,7 @@ extension `Mesh Tests` {
                 }
             }
             #expect(mesh.faces.count == expected.count)
-            zip(mesh.faces, expected).forEach { face, cell in
+            for (face, cell) in zip(mesh.faces, expected) {
                 let corners = face.vertices.map { mesh.vertices[$0] }
                 #expect(corners.allSatisfy { $0.x == 0 })
                 #expect(corners.map(\.z) == [cell.left, cell.right, cell.right, cell.left])
@@ -85,7 +85,7 @@ extension `Mesh Tests` {
             let rows = Set(detailed.vertices.map { ($0.y - 0.125).rounded(.down) })
             #expect(strips.faces.count == rows.count)
             #expect(strips.vertices.count == 4 * rows.count)
-            strips.faces.forEach { face in
+            for face in strips.faces {
                 let corners = face.vertices.map { strips.vertices[$0] }
                 let row = (corners[0].y - 0.125).rounded(.down)
                 let quads = detailed.vertices.filter { ($0.y - 0.125).rounded(.down) == row }

@@ -24,9 +24,9 @@ extension Mesh {
     public var triangulated: Self {
         var triangles: [Polygon<Index<Vertex>>] = []
         triangles.reserveCapacity(faces.count)
-        faces.forEach { face in
+        for face in faces {
             let indices = face.vertices
-            zip(indices.dropFirst(), indices.dropFirst(2)).forEach { second, third in
+            for (second, third) in zip(indices.dropFirst(), indices.dropFirst(2)) {
                 triangles.append(Polygon(indices[0], second, third))
             }
         }
@@ -69,7 +69,7 @@ extension Mesh {
         var vertices: [Vertex] = []
         var faces: [Polygon<Index<Vertex>>] = []
         faces.reserveCapacity(polygons.count)
-        polygons.forEach { polygon in
+        for polygon in polygons {
             var next = vertices.count
             faces.append(
                 polygon.map { _ in
@@ -97,7 +97,7 @@ extension Mesh where Vertex: Hashable {
         var kept: [Vertex] = []
         var renamed: [Index<Vertex>] = []
         renamed.reserveCapacity(vertices.count)
-        vertices.forEach { vertex in
+        for vertex in vertices {
             if let index = first[vertex] {
                 renamed.append(Self.index(index))
             } else {
@@ -137,9 +137,9 @@ extension Mesh {
         }
         var faces: [Polygon<Index<Vertex>>] = []
         faces.reserveCapacity(columnCells * rowCells)
-        (0..<rowCells).forEach { row in
+        for row in (0..<rowCells) {
             let next = (row + 1) % rowLines
-            (0..<columnCells).forEach { column in
+            for column in (0..<columnCells) {
                 let after = (column + 1) % columnLines
                 faces.append(
                     Polygon(
@@ -163,7 +163,7 @@ extension Mesh {
             let origin = vertices[face.vertices[0]].coordinates
             let corners = face.vertices.map { vertices[$0].coordinates - origin }
             var sum = Vector<3, Scalar>(repeating: 0)
-            zip(corners, corners.dropFirst() + corners.prefix(1)).forEach { current, next in
+            for (current, next) in zip(corners, corners.dropFirst() + corners.prefix(1)) {
                 sum.x += (current.y - next.y) * (current.z + next.z)
                 sum.y += (current.z - next.z) * (current.x + next.x)
                 sum.z += (current.x - next.x) * (current.y + next.y)
@@ -191,21 +191,21 @@ extension Mesh {
 
         case .vertex:
             var sums = [Vector<3, Scalar>](repeating: Vector(repeating: 0), count: vertices.count)
-            faces.forEach { face in
+            for face in faces {
                 let indices = face.vertices
                 let count = indices.count
-                indices.indices.forEach { corner in
+                for corner in indices.indices {
                     let here = vertices[indices[corner]].coordinates
                     let next = vertices[indices[(corner + 1) % count]].coordinates - here
                     let previous = vertices[indices[(corner + count - 1) % count]].coordinates - here
                     let weight = next.dot(next) * previous.dot(previous)
-                    guard weight > 0, weight.isFinite else { return }
+                    guard weight > 0, weight.isFinite else { continue }
                     let term = Vector<3, Scalar>(
                         x: (next.y * previous.z - next.z * previous.y) / weight,
                         y: (next.z * previous.x - next.x * previous.z) / weight,
                         z: (next.x * previous.y - next.y * previous.x) / weight
                     )
-                    guard term.x.isFinite, term.y.isFinite, term.z.isFinite else { return }
+                    guard term.x.isFinite, term.y.isFinite, term.z.isFinite else { continue }
                     sums[Int(bitPattern: indices[corner])] += term
                 }
             }
@@ -228,7 +228,7 @@ extension Mesh {
         let smooth: [Vector<3, Scalar>] = normals(per: .vertex)
         return faces.map { face in
             var sum = Vector<3, Scalar>(repeating: 0)
-            face.vertices.forEach { index in sum += smooth[Int(bitPattern: index)] }
+            for index in face.vertices { sum += smooth[Int(bitPattern: index)] }
             return Self.unit(sum)
         }
     }
@@ -266,11 +266,11 @@ extension Mesh {
         let bands = Int(bitPattern: parallels)
         var vertices: [Vertex] = [Point(x: 0, y: 0, z: -radius)]
         vertices.reserveCapacity(around * bands + 2)
-        (1..<bands).forEach { parallel in
+        for parallel in (1..<bands) {
             let latitude = Scalar.pi * Scalar(parallel) / Scalar(bands) - Scalar.pi / 2
             let distance = radius * Scalar.cos(latitude)
             let height = radius * Scalar.sin(latitude)
-            (0..<around).forEach { meridian in
+            for meridian in (0..<around) {
                 let longitude = 2 * Scalar.pi * Scalar(meridian) / Scalar(around)
                 vertices.append(
                     Point(x: distance * Scalar.cos(longitude), y: distance * Scalar.sin(longitude), z: height)
@@ -285,11 +285,11 @@ extension Mesh {
         }
         var faces: [Polygon<Index<Vertex>>] = []
         faces.reserveCapacity(around * bands)
-        (0..<around).forEach { meridian in
+        for meridian in (0..<around) {
             faces.append(Polygon(south, ring(1, meridian + 1), ring(1, meridian)))
         }
-        (1..<(bands - 1)).forEach { parallel in
-            (0..<around).forEach { meridian in
+        for parallel in (1..<(bands - 1)) {
+            for meridian in (0..<around) {
                 faces.append(
                     Polygon(
                         ring(parallel, meridian),
@@ -300,7 +300,7 @@ extension Mesh {
                 )
             }
         }
-        (0..<around).forEach { meridian in
+        for meridian in (0..<around) {
             faces.append(Polygon(ring(bands - 1, meridian), ring(bands - 1, meridian + 1), north))
         }
         return Self(validated: vertices, faces: faces)
@@ -389,7 +389,7 @@ extension Mesh {
             guard let first = chosen.first, let last = chosen.last, let row = line.first?.row else { continue }
             switch span {
             case .cell:
-                chosen.forEach { column in
+                for column in chosen {
                     quad(from: Scalar(column) + inset.width, to: Scalar(column + 1) - inset.width, row: Scalar(row))
                 }
 
@@ -643,8 +643,8 @@ extension Mesh {
             return Segment(start: Swift.min(start, end), end: Swift.max(start, end))
         }
         var uses: [Segment<Int>: Int] = [:]
-        faces.forEach { face in
-            face.edges.forEach { uses[key($0), default: 0] += 1 }
+        for face in faces {
+            for element in face.edges { uses[key(element), default: 0] += 1 }
         }
         return faces.flatMap { face in face.edges.filter { uses[key($0)] == 1 } }
     }
