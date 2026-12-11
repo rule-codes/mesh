@@ -1,5 +1,6 @@
 import Foundation
 import Mesh
+import Standard_Library_Extensions
 import Testing
 
 enum `Mesh Tests` {}
@@ -393,9 +394,9 @@ extension `Mesh Tests` {
     struct `Mesh Bezier patch contracts` {
         private func mix(_ a: Position, _ b: Position, _ t: Double) -> Position {
             Point(
-                x: a.x * (1 - t) + b.x * t,
-                y: a.y * (1 - t) + b.y * t,
-                z: a.z * (1 - t) + b.z * t
+                x: a.x.interpolated(to: b.x, at: t),
+                y: a.y.interpolated(to: b.y, at: t),
+                z: a.z.interpolated(to: b.z, at: t)
             )
         }
 

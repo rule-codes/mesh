@@ -11,6 +11,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/index", branch: "main"),
         .package(url: "https://github.com/rule-codes/point", branch: "main"),
         .package(url: "https://github.com/rule-codes/polygon", branch: "main"),
+        .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
         .package(url: "https://github.com/rule-codes/trigonometry", branch: "main"),
         .package(url: "https://github.com/rule-codes/vector", branch: "main"),
     ],
@@ -23,6 +24,7 @@ let package = Package(
                 .product(name: "Index", package: "index"),
                 .product(name: "Point", package: "point"),
                 .product(name: "Polygon", package: "polygon"),
+                .product(name: "Standard Library Extensions", package: "standard-library-extensions"),
                 .product(name: "Trigonometry", package: "trigonometry"),
                 .product(name: "Vector", package: "vector"),
             ]
@@ -30,7 +32,8 @@ let package = Package(
         .testTarget(
             name: "Mesh Tests",
             dependencies: [
-                .target(name: "Mesh")
+                .target(name: "Mesh"),
+                .product(name: "Standard Library Extensions", package: "standard-library-extensions"),
             ]
         ),
     ],

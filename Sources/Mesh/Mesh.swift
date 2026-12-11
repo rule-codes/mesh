@@ -1,3 +1,5 @@
+public import Standard_Library_Extensions
+
 @frozen
 public struct Mesh<Vertex> {
     public let vertices: [Vertex]
@@ -426,9 +428,9 @@ extension Mesh {
 
         func mix(_ from: Vertex, _ to: Vertex, _ parameter: Scalar) -> Vertex {
             Point(
-                x: from.x * (1 - parameter) + to.x * parameter,
-                y: from.y * (1 - parameter) + to.y * parameter,
-                z: from.z * (1 - parameter) + to.z * parameter
+                x: from.x.interpolated(to: to.x, at: parameter),
+                y: from.y.interpolated(to: to.y, at: parameter),
+                z: from.z.interpolated(to: to.z, at: parameter)
             )
         }
 
