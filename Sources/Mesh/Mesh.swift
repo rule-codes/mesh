@@ -60,10 +60,6 @@ extension Mesh {
 
 extension Mesh {
 
-    /// The mesh whose faces are the polygons in order, each with vertices of its own: the vertices of the
-    /// first polygon, then of the second, and so on, so `polygon(at:)` of face i is polygon i. A mesh of
-    /// quads is this with four vertices to a polygon. Vertices that polygons share are listed once for each;
-    /// `welded` joins them.
     @inlinable
     public init(_ polygons: [Polygon<Vertex>]) {
         var vertices: [Vertex] = []
@@ -82,8 +78,6 @@ extension Mesh {
         self.init(validated: vertices, faces: faces)
     }
 
-    /// The number of triangles `triangulated` gives, without building them: n − 2 for each face of n
-    /// vertices.
     @inlinable
     public var triangles: Cardinal {
         Cardinal(UInt(faces.reduce(0) { $0 + $1.vertices.count - 2 }))
@@ -172,15 +166,6 @@ extension Mesh {
         }
     }
 
-    /// The unit normal of each face, or of each vertex. Per `.face` it is the face's vector area,
-    /// `areas()`, at unit length. Per `.vertex` it sums, over every corner of a face at the vertex, the
-    /// cross product of the corner's two edges divided by the product of their squared lengths (Max's
-    /// weights, 1999), and takes the unit vector. When the vertex and the neighbours its edges reach lie on
-    /// one sphere, as on `sphere` and at the corners of a cube, that sum points along the sphere's own
-    /// normal exactly: inverting about the vertex carries the sphere onto a plane, and each corner's term is
-    /// the cross product of two inverted neighbours, so the terms add up to the area vector of a polygon in
-    /// that plane. Weighting by face area or by the angle at the corner leans where small and large faces
-    /// meet, as at a pole. A corner with an edge of zero length, or a term that is not finite, adds nothing.
     @inlinable
     public func normals<Scalar: BinaryFloatingPoint>(
         per element: Element
@@ -213,12 +198,6 @@ extension Mesh {
         }
     }
 
-    /// The normals of one element summed from those of another: per `.face` from `.vertex`, each face's
-    /// normal is the unit vector of the sum of its vertices' normals, `normals(per: .vertex)`, in face order.
-    /// That is the face's shade when the surface is drawn smooth but its faces are drawn flat. It smooths only
-    /// over vertices the faces share, so weld a mesh first; a face whose vertices are its own keeps its own
-    /// normal. Per `.vertex` from `.face` is `normals(per: .vertex)`, and from an element to itself is
-    /// `normals(per:)` of it. A zero or non-finite sum gives the zero vector.
     @inlinable
     public func normals<Scalar: BinaryFloatingPoint>(
         per element: Element,
@@ -308,13 +287,6 @@ extension Mesh {
 }
 
 extension Mesh {
-    /// The box with its edges along the axes between two opposite corners: eight vertices and six quads.
-    ///
-    /// The vertices are the corners in the order of a count in binary, x changing first:
-    /// (x₀, y₀, z₀), (x₁, y₀, z₀), (x₀, y₁, z₀), (x₁, y₁, z₀), and the same four at z₁, where the first of
-    /// each pair is `lower`'s coordinate and the second `upper`'s. The faces are listed as the sides toward
-    /// lower x, upper x, lower y, upper y, lower z and upper z, each counterclockwise seen from outside
-    /// when `lower` is below `upper` along every axis. It is closed and has twelve distinct edges.
     @inlinable
     public static func box<Scalar: BinaryFloatingPoint>(
         lower: Point<3, Scalar>,
@@ -336,22 +308,6 @@ extension Mesh {
 }
 
 extension Mesh {
-    /// A four-sided face cut into `columns` × `rows` cells, with an inset quad for each cell `including`
-    /// chooses, or with one inset strip for each row that has a chosen cell.
-    ///
-    /// The face's corners are taken in order: columns run from the first corner toward the second, and rows
-    /// from the first toward the fourth, so cell (0, 0) touches the first corner. The point of the face at
-    /// (u, v), each from 0 to 1, is the bilinear mix of the corners, which for a flat parallelogram, such as
-    /// a side of `box(lower:upper:)`, is the corner plus u times the first edge plus v times the last. The
-    /// quad of cell (c, r) has the corners at (c + w, r + h), (c + 1 − w, r + h), (c + 1 − w, r + 1 − h) and
-    /// (c + w, r + 1 − h), in cells, where (w, h) is `inset`: the share of a cell's width cut from each side
-    /// along the row and the share of its height cut from top and bottom. Per `.row`, a row's strip runs from
-    /// the left edge of its first chosen cell's quad to the right edge of its last chosen cell's quad.
-    ///
-    /// Each quad has four vertices of its own and turns the same way as the face, so it faces the same side.
-    /// Quads are listed row by row from row 0, and along a row from column 0. `including` is asked once for
-    /// each cell, in that order. Nothing is checked: an inset outside 0 to ½ gives quads that leave their
-    /// cells or turn inside out.
     @inlinable
     public static func cells<Scalar: BinaryFloatingPoint, Failure: Swift::Error>(
         on face: Polygon<Point<3, Scalar>>.Ngon<4>,
@@ -403,17 +359,6 @@ extension Mesh {
 
 extension Mesh {
 
-    /// Martin Newell's teapot of 1975 as he drew it: thirty-two bicubic Bézier patches, each cut into
-    /// `divisions` by `divisions` quadrilaterals, with a bottom added.
-    ///
-    /// It stands on the plane z = 0 around the z axis and is 3.15 high. The body is 2 at its widest, the
-    /// spout reaches x = 3.525 and the handle x = −3.0, and y → −y maps the teapot onto itself.
-    ///
-    /// The patches follow one another in this order: four of the rim, eight of the body, four of the handle,
-    /// four of the spout, eight of the lid and four of the bottom. Each brings its own
-    /// (`divisions` + 1)² vertices, so vertices on an edge two patches share are listed once for each.
-    /// Every face is counterclockwise seen from outside the teapot. A quarter of a circle is Newell's own: its
-    /// control points stand at 0.56 of the radius, not at the 0.5523 that fits a circle best.
     @inlinable
     public static func teapot<Scalar: BinaryFloatingPoint>(divisions: Cardinal) -> Self where Vertex == Point<3, Scalar> {
         typealias Profile = [(radius: Scalar, height: Scalar)]
@@ -453,7 +398,6 @@ extension Mesh {
             ((2.8, 2.4), (3.2, 2.4), 0.15),
         ]
 
-        /// A profile turned a quarter of the way round the z axis, `quarter` quarter turns on.
         func turned(_ profile: Profile, quarter: Int) -> [[Vertex]] {
             profile.map { radius, height in
                 let arc: [(x: Scalar, y: Scalar)] = [
@@ -470,7 +414,6 @@ extension Mesh {
             }
         }
 
-        /// Half of a tube along ribs in the plane y = 0: the side at negative y, or its mirror image.
         func swept(_ ribs: [Rib], mirrored: Bool) -> [[Vertex]] {
             ribs.map { inner, outer, half in
                 let row: [Vertex] = [
@@ -489,7 +432,6 @@ extension Mesh {
             )
         }
 
-        /// The point of a cubic Bézier curve through four control points at a parameter.
         func curve(_ points: [Vertex], _ parameter: Scalar) -> Vertex {
             let first = mix(mix(points[0], points[1], parameter), mix(points[1], points[2], parameter), parameter)
             let second = mix(mix(points[1], points[2], parameter), mix(points[2], points[3], parameter), parameter)
@@ -581,18 +523,6 @@ extension Mesh {
 
 extension Mesh {
 
-    /// The disk of `radius` about the origin in the x–y plane, as quadrilaterals that meet exactly at every seam.
-    ///
-    /// A square of half-side 0.4 `radius` in the middle is cut into `cells` × `cells` quads, and each of the four
-    /// regions between a side of the square and the circle into `cells` × `cells` more: each point of the side is
-    /// carried outward along its ray from the origin onto the circle, in `cells` equal steps. Each side's columns
-    /// run so that the column direction, then the outward one, turn counterclockwise. The five grids are
-    /// welded, so the disk has 5 `cells`² faces and 5 `cells`² + 2 `cells` + 1 vertices, and its outline is 4
-    /// `cells` edges with their vertices on the circle. Every face is counterclockwise.
-    ///
-    /// A point j of n along a side sits at (2j − n) / n of the half-side, not at −1 + 2j / n: the first is exact
-    /// at both ends and gives j and n − j opposite values exactly, so grids built from mirrored sides meet at
-    /// equal vertices, which `welded` joins. The second does not, and leaves cracks. It traps for no cells.
     @inlinable
     public static func disk<Scalar: BinaryFloatingPoint>(
         radius: Scalar,
@@ -630,12 +560,6 @@ extension Mesh {
 
 extension Mesh {
 
-    /// The outline: every edge that only one face uses, as the segment between its two vertices.
-    ///
-    /// Edges are compared without their direction, so an edge two faces share counts twice whichever way each
-    /// face runs. Each outline edge is listed in face order, then in the order of its face's edges, and runs the
-    /// way its face does: on a mesh whose faces are counterclockwise, the outline runs counterclockwise around the
-    /// mesh and clockwise around each hole. A closed surface has none.
     @inlinable
     public var outline: [Segment<Index<Vertex>>] {
         func key(_ edge: Segment<Index<Vertex>>) -> Segment<Int> {

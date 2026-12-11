@@ -8,7 +8,6 @@ extension `Mesh Tests` {
 extension `Mesh Tests`.Outline {
     typealias Plane = Point<2, Double>
 
-    /// Twice the signed area of each face, by the shoelace formula.
     static func areas(_ mesh: Mesh<Plane>) -> [Double] {
         mesh.faces.map { face in
             let corners = face.vertices.map { mesh.vertices[$0] }
@@ -30,8 +29,6 @@ extension `Mesh Tests`.Outline {
         return mesh.vertices.count - edges.count + mesh.faces.count
     }
 
-    /// A guitar's outline: eight cubic curves through points on its edge, smooth where they meet (Catmull–Rom),
-    /// counterclockwise, with its waist at y ≈ 0.25.
     static let guitar: [Bezier<Plane>] = {
         let through: [Plane] = [
             Point(x: 0, y: -1.6), Point(x: 1.0, y: -0.75), Point(x: 0.68, y: 0.25), Point(x: 0.8, y: 0.95),
@@ -54,7 +51,6 @@ extension `Mesh Tests`.Outline {
         curve.value(at: parameter) { $0.interpolated(to: $1, at: $2) }
     }
 
-    /// The outline as a fine polygon.
     static func polygon(_ outline: [Bezier<Plane>]) -> [Plane] {
         outline.flatMap { curve in (0..<512).map { point(curve, Double($0) / 512) } }
     }
@@ -87,8 +83,6 @@ extension `Mesh Tests`.Outline {
     }
 }
 
-// MARK: - The outline
-
 extension `Mesh Tests`.Outline {
     @Test
     func `A closed surface has no outline`() {
@@ -111,7 +105,6 @@ extension `Mesh Tests`.Outline {
             for vertex in [start, end] {
                 #expect(vertex.x == 0 || vertex.x == 4 || vertex.y == 0 || vertex.y == 3)
             }
-            // Counterclockwise around the grid: the inside is to the left of every edge.
             let middle = Plane(
                 x: (start.x + end.x) / 2 - (end.y - start.y) / 4,
                 y: (start.y + end.y) / 2 + (end.x - start.x) / 4
@@ -134,8 +127,6 @@ extension `Mesh Tests`.Outline {
         #expect(mixed.outline.count == 6)
     }
 }
-
-// MARK: - The disk
 
 extension `Mesh Tests`.Outline {
     @Test(arguments: [1, 2, 3, 7, 8, 16])
@@ -170,8 +161,6 @@ extension `Mesh Tests`.Outline {
         #expect(errors.last! / exact < 1e-3)
     }
 }
-
-// MARK: - A meshed outline
 
 extension `Mesh Tests`.Outline {
     @Test(arguments: [2, 6, 12])
@@ -222,7 +211,6 @@ extension `Mesh Tests`.Outline {
 
     @Test
     func `A circle's outline gives the disk about its centre, as far as the curves are a circle`() throws {
-        // Four cubic quarter circles of radius 2, k = 4(√2 − 1)/3, which stray at most 2.7 × 10⁻⁴ of the radius.
         let (radius, centre) = (2.0, Plane(x: 0.25, y: -0.5))
         let k = 4 * (2.0.squareRoot() - 1) / 3
         func at(_ x: Double, _ y: Double) -> Plane { Point(x: centre.x + radius * x, y: centre.y + radius * y) }
@@ -256,7 +244,6 @@ extension `Mesh Tests`.Outline {
         #expect(throws: Mesh<Plane>.Error.outlineNotStarShaped) {
             try Mesh(inside: closed, around: Point(x: 2, y: 0.5), cells: 2)
         }
-        // A C shape: from its centre, the inner side hides part of the outer one.
         let c: [Plane] = [
             Point(x: 0, y: 0), Point(x: 3, y: 0), Point(x: 3, y: 1), Point(x: 1, y: 1),
             Point(x: 1, y: 2), Point(x: 3, y: 2), Point(x: 3, y: 3), Point(x: 0, y: 3),

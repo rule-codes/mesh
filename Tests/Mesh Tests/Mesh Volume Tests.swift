@@ -11,9 +11,6 @@ extension `Mesh Tests`.Volume {
 
     static func total(_ volume: Mesh<Space>.Volume) -> Double { volume.volumes().reduce(0, +) }
 
-    /// The volume the boundary encloses, by the divergence theorem: a third of the flux of the position through
-    /// each face, every face taken as the bilinear patch through its four corners, by the 2 × 2 Gauss rule, which
-    /// is exact for it. Cells with these faces enclose exactly this.
     static func enclosed(_ surface: Mesh<Space>) -> Double {
         let gauss = [0.5 - 0.5 / 3.0.squareRoot(), 0.5 + 0.5 / 3.0.squareRoot()]
         return surface.faces.reduce(0.0) { sum, face in
@@ -38,7 +35,6 @@ extension `Mesh Tests`.Volume {
         }
     }
 
-    /// Every edge of the surface is used once in each direction.
     static func isClosed(_ surface: Mesh<Space>) -> Bool {
         var uses: [Segment<Int>: Int] = [:]
         for face in surface.faces {
@@ -49,7 +45,6 @@ extension `Mesh Tests`.Volume {
         return uses.allSatisfy { edge, count in count == 1 && uses[Segment(start: edge.end, end: edge.start)] == 1 }
     }
 
-    /// Vertices − edges + faces − cells over the vertices the cells use, each edge and face counted once.
     static func characteristic(_ volume: Mesh<Space>.Volume) -> Int {
         var used = Set<Int>()
         var edges = Set<Segment<Int>>()
@@ -68,8 +63,6 @@ extension `Mesh Tests`.Volume {
         return used.count - edges.count + faces.count - volume.cells.count
     }
 
-    /// The laws every body here keeps: each cell's volume positive, every vertex used, the boundary closed and
-    /// facing outward, enclosing what the cells fill, and the cells one ball.
     static func expectSound(_ volume: Mesh<Space>.Volume, sourceLocation: SourceLocation = #_sourceLocation) {
         #expect(volume.volumes().allSatisfy { $0 > 0 }, sourceLocation: sourceLocation)
         let used = Set(volume.cells.flatMap { $0.corners.map { Int(bitPattern: $0) } })
@@ -108,7 +101,6 @@ extension `Mesh Tests`.Volume {
             try Mesh<Space>.Volume.Cell(corners: (0..<7).map { Index(_unchecked: Ordinal(UInt($0))) })
         }
         let cube = Mesh<Space>.box(lower: Point(x: 0, y: 0, z: 0), upper: Point(x: 2, y: 3, z: 4))
-        // The box counts its corners in binary; a cell goes round the lower face, then the upper.
         let order = [0, 1, 3, 2, 4, 5, 7, 6]
         let cell = try Mesh<Space>.Volume.Cell(corners: order.map { Index(_unchecked: Ordinal(UInt($0))) })
         let volume = try Mesh<Space>.Volume(vertices: cube.vertices, cells: [cell])
@@ -129,7 +121,6 @@ extension `Mesh Tests`.Volume {
     }
 
     @Test func `A cell's volume is exact for a sheared frustum`() throws {
-        // A frustum: the lower face 2 × 2, the upper 1 × 1 moved sideways, 3 apart; (h / 3)(A + √(A a) + a).
         let points: [Space] = [
             Point(x: 0, y: 0, z: 0), Point(x: 2, y: 0, z: 0), Point(x: 2, y: 2, z: 0), Point(x: 0, y: 2, z: 0),
             Point(x: 1, y: 0.5, z: 3), Point(x: 2, y: 0.5, z: 3), Point(x: 2, y: 1.5, z: 3), Point(x: 1, y: 1.5, z: 3),
@@ -148,7 +139,6 @@ extension `Mesh Tests`.Volume {
         Self.expectSound(volume)
         #expect(volume.cells.count == 12)
         #expect(volume.vertices.count == 3 * top.vertices.count)
-        // The integral of 1 + x/4 over [0, 2] × [0, 1]; a bilinear cell reproduces a linear depth exactly.
         #expect(abs(Self.total(volume) - 2.5) < 1e-12)
         for (index, point) in top.vertices.enumerated() {
             #expect(volume.vertices[index] == Point(x: point.x, y: point.y, z: 0))
@@ -167,7 +157,6 @@ extension `Mesh Tests`.Volume {
                 around: Point(x: 0, y: 0.25),
                 cells: Cardinal(UInt(cells))
             )
-            // Sides 0.6 deep at the tail and 0.5 at the neck, and a back arched by 0.05 at the middle.
             let volume = try Mesh<Space>.Volume(below: top, layers: 3) { point in
                 0.55 - 0.03 * point.y + 0.05 * (1 - (point.x * point.x) / 1.1)
             }
@@ -222,14 +211,12 @@ extension `Mesh Tests`.Volume {
             let lifted = top.vertices.map { Point(x: $0.x, y: $0.y, z: 0.0) }
             #expect(Array(volume.vertices.prefix(top.vertices.count)) == lifted)
             #expect(volume.vertices.dropFirst(top.vertices.count).allSatisfy { $0.z < 0 })
-            // The top's faces are the boundary's faces at z = 0, as the top gives them.
             let flat = volume.boundary.faces.filter { face in face.vertices.allSatisfy { volume.vertices[$0].z == 0 } }
             #expect(Set(flat) == Set(top.faces.map { face in face.map { $0.retag(Space.self) } }))
         }
     }
 
     @Test func `A body under an outline tends to two thirds of its depth times its area`() throws {
-        // A square of side 2 about its centre: ⅔ × 0.5 × 4.
         let exact = 2.0 / 3 * 0.5 * 4
         let errors = try [2, 4, 8].map { cells in
             let volume = try Mesh<Space>.Volume(

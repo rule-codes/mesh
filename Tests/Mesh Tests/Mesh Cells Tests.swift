@@ -6,15 +6,12 @@ extension `Mesh Tests` {
     struct `Mesh cells contracts` {
         private typealias Position = Point<3, Double>
 
-        /// The box whose sides are cut into cells: 2 deep in x, 3 high in y, 4 wide in z.
         private let box = Mesh<Position>.box(lower: Point(x: 0, y: 0, z: 0), upper: Point(x: 2, y: 3, z: 4))
 
-        /// The side toward lower x: columns run along z, four of them, and rows along y, three of them.
         private var side: Polygon<Position>.Ngon<4> {
             get throws { try Polygon<Position>.Ngon<4>(box.polygon(at: Index(Ordinal(0)))) }
         }
 
-        /// A pattern of cells: none in row 1, and gaps elsewhere.
         private static func chosen(_ column: Ordinal, _ row: Ordinal) -> Bool {
             let (c, r) = (Int(bitPattern: column), Int(bitPattern: row))
             return r != 1 && (c + r) % 3 != 2

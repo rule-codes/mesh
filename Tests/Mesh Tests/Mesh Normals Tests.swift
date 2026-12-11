@@ -40,7 +40,6 @@ extension `Mesh Tests` {
             let normals: [Vector<3, Double>] = sphere.normals(per: .vertex)
             for (vertex, normal) in zip(sphere.vertices, normals) {
                 #expect(abs(normal.dot(normal) - 1) < 1e-12)
-                // Measured worst case on these spheres: under 1e-14 radians.
                 #expect(Self.angle(normal, vertex.coordinates) < 1e-12)
             }
         }

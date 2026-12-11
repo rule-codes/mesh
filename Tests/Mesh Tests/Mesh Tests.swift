@@ -22,7 +22,6 @@ extension `Mesh Tests` {
         let to: Int
     }
 
-    /// Directed edges of every face, with how often each occurs.
     fileprivate static func edges<Vertex>(_ mesh: Mesh<Vertex>) -> [Edge: Int] {
         var result: [Edge: Int] = [:]
         for face in mesh.faces {
@@ -33,7 +32,6 @@ extension `Mesh Tests` {
         return result
     }
 
-    /// True when every edge is used once in each direction: a closed, consistently oriented surface.
     fileprivate static func isClosed<Vertex>(_ mesh: Mesh<Vertex>) -> Bool {
         let edges = edges(mesh)
         return edges.allSatisfy { $0.value == 1 && edges[Edge(from: $0.key.to, to: $0.key.from)] == 1 }
@@ -242,7 +240,6 @@ extension `Mesh Tests` {
                 ],
                 faces: [Polygon(0, 1, 2), Polygon(0, 4, 3)]
             )
-            // (3, 0, 0) × (0, 3, 0) / 81 = (0, 0, 1/9) and (0, 1, 0) × (0, 0, 1) / 1 = (1, 0, 0).
             let normal = mesh.normals(per: .vertex)[0]
             let length = (1 + 1.0 / 81).squareRoot()
             #expect(abs(normal.x - 1 / length) < 1e-15)
@@ -412,7 +409,6 @@ extension `Mesh Tests` {
             )
         }
 
-        /// A bicubic patch over the square from `x` to `x + 3`, bulging in z.
         private func patch(from x: Double) throws -> Bezier<Position>.Patch {
             try Bezier<Position>.Patch(
                 controlPoints: (0..<4).map { row in
@@ -491,7 +487,6 @@ extension `Mesh Tests` {
 extension `Mesh Tests` {
     @Suite
     struct `Mesh teapot contracts` {
-        /// The faces of the patches in a range, of a teapot cut `divisions` times along each side of a patch.
         private func faces(of patches: Range<Int>, divisions: Int) -> Range<Int> {
             (patches.lowerBound * divisions * divisions)..<(patches.upperBound * divisions * divisions)
         }

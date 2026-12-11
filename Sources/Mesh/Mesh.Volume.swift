@@ -1,13 +1,9 @@
 extension Mesh {
-    /// A body as data: a list of vertices and a list of hexahedral cells that name them by index, the solid
-    /// counterpart of a mesh of faces.
     @frozen
     public struct Volume {
         public let vertices: [Vertex]
         public let cells: [Cell]
 
-        /// A volume from its vertices and cells; it fails with `.indexOutOfBounds` when a cell names an index outside
-        /// `vertices`.
         @inlinable
         public init(vertices: [Vertex], cells: [Cell]) throws(Mesh.Error) {
             let valid = cells.allSatisfy { cell in
@@ -27,13 +23,9 @@ extension Mesh {
 }
 
 extension Mesh.Volume {
-    /// Every cell turned inside out.
     @inlinable
     public var reversed: Self { Self(validated: vertices, cells: cells.map { $0.reversed }) }
 
-    /// The faces only one cell uses, compared without direction or starting corner, each as its cell gives it, in
-    /// cell order and then in the order of `Cell.faces`, over the same vertices. When every cell is turned the right
-    /// way, they face outward, and they close: every edge of them is used once in each direction.
     @inlinable
     public var boundary: Mesh<Vertex> {
         func key(_ face: Polygon<Index<Vertex>>) -> [Int] {
@@ -56,8 +48,6 @@ extension Mesh.Volume {
 }
 
 extension Mesh.Volume where Vertex: Hashable {
-    /// Vertices that are equal merged into the first of them, in the order of first occurrence, with the cells'
-    /// corners renamed.
     @inlinable
     public var welded: Self {
         var first: [Vertex: Int] = [:]
@@ -86,9 +76,6 @@ extension Mesh.Volume: Sendable where Vertex: Sendable {}
 
 extension Mesh.Volume {
 
-    /// The signed volume of each cell, in cell order: the integral of the trilinear map's Jacobian determinant over
-    /// the cube [−1, 1]³, by the 2 × 2 × 2 Gauss rule, which is exact for it, so a cell with flat faces, a
-    /// parallelepiped or a frustum, gets its volume up to rounding. It is positive for a cell turned the right way.
     @inlinable
     public func volumes<Scalar: BinaryFloatingPoint>() -> [Scalar] where Vertex == Point<3, Scalar> {
         let signs: [(x: Scalar, y: Scalar, z: Scalar)] = [
@@ -121,19 +108,6 @@ extension Mesh.Volume {
 
 extension Mesh.Volume {
 
-    /// The body below a planar mesh of quadrilaterals, such as a soundboard's: each vertex of `top` dropped
-    /// straight down in `layers` equal steps to `depth` below it, and each face swept down into one column of cells.
-    ///
-    /// The top lies at z = 0 and the body below it. Vertex i of `top` is vertex i of the volume, at z = 0, and the
-    /// vertices of each lower layer follow in the same order, layer by layer, so vertex ℓ v + i is vertex i at
-    /// `depth` × ℓ / `layers` below the top, for v vertices. Cells follow layer by layer from the top, so cell f of
-    /// the first layer lies below face f and its upper face, corners 4 to 7, is face f exactly: the volume's face at
-    /// the top is `top`, vertex for vertex, as a body coupled to a plate meshed as `top` needs. A guitar's box is its
-    /// top's mesh with the depth of its sides, which may change along the outline and arch across the back.
-    ///
-    /// Faces must be quadrilaterals, counterclockwise seen from above. It fails with `.notQuadrilateral` for any
-    /// other face, and with `.folded` when a cell would turn over or have no volume, as it does for a face that turns
-    /// clockwise or a depth that is not positive. It traps for no layers.
     @inlinable
     public init<Scalar: BinaryFloatingPoint>(
         below top: Mesh<Point<2, Scalar>>,
@@ -171,16 +145,6 @@ extension Mesh.Volume {
 
 extension Mesh.Volume {
 
-    /// The half ball of `radius` below the x–y plane about the origin, as hexahedra that meet exactly at every seam,
-    /// whose face at the top is `Mesh.disk(radius:cells:)`, vertex for vertex.
-    ///
-    /// It is `disk`'s layout taken into the third dimension. A half cube of half-side 0.4 `radius` and as deep is cut
-    /// into `cells` × `cells` × `cells` hexahedra, and each of the five regions between a face of it and the sphere
-    /// below the plane into as many more: each point of the face carried outward along its ray from the origin onto
-    /// the sphere in `cells` equal steps, the four sides as `disk` carries the sides of its square. The six blocks are
-    /// welded, so the cells meet at equal vertices, and the first vertices, at z = 0, are `disk`'s in its order. It
-    /// has 6 `cells`³ cells, every one turned the right way, and its boundary is closed. Its volume is below ⅔ π r³
-    /// and tends to it at second order. It traps for no cells.
     @inlinable
     public static func bowl<Scalar: BinaryFloatingPoint>(
         radius: Scalar,
@@ -250,18 +214,6 @@ extension Mesh.Volume {
         return Self(validated: vertices, cells: cellList).welded
     }
 
-    /// The body under a planar outline drawn from Bézier curves, such as a lute's: a bowl whose face at the top is
-    /// `Mesh(inside: outline, around: centre, cells: cells)`, vertex for vertex, and which meets the top at a right
-    /// angle all round, as the ribs of a lute meet its soundboard.
-    ///
-    /// It is `bowl(radius: 1, cells:)` carried as that mesh carries the unit disk: a vertex (x, y, z) goes to the
-    /// point a share |(x, y)| of the way from `centre` to where the ray through (x, y) crosses the outline, and to
-    /// `depth` × z below the top. Its depth along each ray is therefore `depth` × √(1 − s²) at a share s of the way
-    /// out, and its volume tends to ⅔ `depth` times the area inside the outline. Its first vertices are the top's
-    /// in its order at z = 0, and the volume has `bowl`'s cells.
-    ///
-    /// It fails as `Mesh(inside:around:cells:)` does, and with `.folded` when a cell would turn over or have no
-    /// volume, as a depth that is not positive gives.
     @inlinable
     public init<Scalar: BinaryFloatingPoint>(
         under outline: [Bezier<Point<2, Scalar>>],

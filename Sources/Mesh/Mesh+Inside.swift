@@ -1,20 +1,5 @@
 extension Mesh {
 
-    /// Quadrilaterals filling a planar outline drawn from Bézier curves, such as a soundboard's, laid out as
-    /// `disk(radius:cells:)` is and carried onto the outline along rays from `centre`.
-    ///
-    /// The outline is the curves in turn, each ending exactly where the next starts and the last where the first
-    /// starts; it may run either way round. Every ray from `centre` must cross it once: the outline is seen whole
-    /// from there, as a disk, an ellipse, a lute's or a guitar's outline is from a point near its middle. A vertex
-    /// v of the unit disk with `cells` becomes the point a share |v| of the way from `centre` to where the ray
-    /// through v crosses the outline, found on the curve itself by halving. The vertices of the unit disk's outline
-    /// become those crossings, so the mesh's outline vertices lie on the curves. The mesh therefore has the disk's
-    /// faces, 5 `cells`², all counterclockwise, and its outline is 4 `cells` edges, and an outline that is a circle
-    /// about `centre` gives `disk(radius:cells:)` moved to `centre`, up to rounding.
-    ///
-    /// It fails with `.openOutline` for no curves or a gap between two, with `.outlineNotStarShaped` when, at 64
-    /// points along each curve, the outline does not turn steadily once around `centre`, and with `.folded` when a
-    /// face would turn over or have no area, as a coarse mesh can where the outline bends sharply.
     @inlinable
     public init<Scalar: BinaryFloatingPoint>(
         inside outline: [Bezier<Point<2, Scalar>>],
@@ -44,7 +29,6 @@ extension Mesh {
 
 extension Mesh {
 
-    /// A closed outline seen whole from a centre, and where each ray from the centre crosses it.
     @usableFromInline
     internal struct Star<Scalar: BinaryFloatingPoint> {
         @usableFromInline let curves: [Bezier<Plane>]
@@ -64,7 +48,6 @@ extension Mesh {
                 curves = curves.reversed().map { $0.reversed }
                 walk = Self.steps(curves, around: centre)
             }
-            // WHY: seen whole, every step turns counterclockwise about the centre, and one step crosses the ray along +x
             guard walk.allSatisfy({ Self.cross($0.from, $0.to) > 0 }),
                 walk.filter({ step in
                     step.from.y < 0 && step.to.y >= 0
@@ -93,7 +76,6 @@ extension Mesh.Star {
     @inlinable
     static func cross(_ a: Offset, _ b: Offset) -> Scalar { a.x * b.y - a.y * b.x }
 
-    // WHY: steps as a list, not a walk taking a typed-throws closure: SILGen crash, rule-codes/toolchain-issues#77
     @inlinable
     static func steps(_ curves: [Bezier<Plane>], around centre: Plane) -> [Step] {
         curves.enumerated().flatMap { curve, bezier in
@@ -107,8 +89,6 @@ extension Mesh.Star {
         }
     }
 
-    /// Where the ray from the centre along `direction` crosses the outline: on the one step at which the cross
-    /// product with the direction turns from not positive to positive, refined on its curve by halving.
     @inlinable
     func crossing(_ direction: Offset) throws(Mesh.Error) -> Plane {
         func offset(_ point: Plane) -> Offset { (point.x - centre.x, point.y - centre.y) }
@@ -131,8 +111,6 @@ extension Mesh.Star {
         return Self.point(curves[found.curve], lower)
     }
 
-    /// The point (x, y) of the unit disk carried onto the outline: a share |(x, y)| of the way from the centre
-    /// to where the ray through it crosses the outline, or that crossing itself when `rim`.
     @inlinable
     func carry(_ x: Scalar, _ y: Scalar, onto rim: Bool) throws(Mesh.Error) -> Plane {
         let share = (x * x + y * y).squareRoot()
