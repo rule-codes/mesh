@@ -368,7 +368,7 @@ extension Mesh {
 
         let roundness: Scalar = 0.56
 
-        let rim: Profile = [(1.4, 2.4), (1.3375, 2.53125), (1.4375, 2.53125), (1.5, 2.4)]
+        let brim: Profile = [(1.4, 2.4), (1.3375, 2.53125), (1.4375, 2.53125), (1.5, 2.4)]
         let shoulder: Profile = [(1.5, 2.4), (1.75, 1.875), (2, 1.35), (2, 0.9)]
         let belly: Profile = [(2, 0.9), (2, 0.45), (1.5, 0.225), (1.5, 0.15)]
         let knob: Profile = [(0, 3.15), (0.8, 3.15), (0, 2.85), (0.2, 2.7)]
@@ -442,7 +442,7 @@ extension Mesh {
 
         let quarters = [0, 1, 2, 3]
         var nets: [[[Vertex]]] = []
-        for profile in [rim, shoulder, belly] {
+        for profile in [brim, shoulder, belly] {
             nets += quarters.map { turned(profile, quarter: $0) }
         }
         for ribs in [grip, hold, neck, lip] {

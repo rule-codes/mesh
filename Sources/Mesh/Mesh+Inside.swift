@@ -8,11 +8,11 @@ extension Mesh {
     ) throws(Error) where Vertex == Point<2, Scalar> {
         let star = try Star(outline, around: centre)
         let unit = Self.disk(radius: 1, cells: cells)
-        let rim = Set(unit.outline.map { Int(bitPattern: $0.start) })
+        let boundary = Set(unit.outline.map { Int(bitPattern: $0.start) })
         var vertices: [Vertex] = []
         vertices.reserveCapacity(unit.vertices.count)
         for (index, vertex) in unit.vertices.enumerated() {
-            vertices.append(try star.carry(vertex.x, vertex.y, onto: rim.contains(index)))
+            vertices.append(try star.carry(vertex.x, vertex.y, onto: boundary.contains(index)))
         }
         for face in unit.faces {
             let corners = face.vertices.map { vertices[$0] }
@@ -112,11 +112,11 @@ extension Mesh.Star {
     }
 
     @inlinable
-    func carry(_ x: Scalar, _ y: Scalar, onto rim: Bool) throws(Mesh.Error) -> Plane {
+    func carry(_ x: Scalar, _ y: Scalar, onto boundary: Bool) throws(Mesh.Error) -> Plane {
         let share = (x * x + y * y).squareRoot()
         guard share > 0 else { return centre }
         let edge = try crossing((x, y))
-        guard !rim else { return edge }
+        guard !boundary else { return edge }
         return Point(
             x: centre.x + share * (edge.x - centre.x),
             y: centre.y + share * (edge.y - centre.y)

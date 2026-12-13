@@ -225,12 +225,12 @@ extension Mesh.Volume {
         let star = try Mesh.Star(outline, around: centre)
         let unit = Self.bowl(radius: 1, cells: cells)
         let disk = Mesh<Point<2, Scalar>>.disk(radius: 1, cells: cells)
-        let rim = Set(disk.outline.map { Int(bitPattern: $0.start) })
+        let boundary = Set(disk.outline.map { Int(bitPattern: $0.start) })
         let top = disk.vertices.count
         var vertices: [Vertex] = []
         vertices.reserveCapacity(unit.vertices.count)
         for (index, vertex) in unit.vertices.enumerated() {
-            let plane = try star.carry(vertex.x, vertex.y, onto: rim.contains(index))
+            let plane = try star.carry(vertex.x, vertex.y, onto: boundary.contains(index))
             vertices.append(Point(x: plane.x, y: plane.y, z: index < top ? 0 : depth * vertex.z))
         }
         let volume = Self(validated: vertices, cells: unit.cells)

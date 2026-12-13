@@ -17,7 +17,7 @@
         }
 
         static var square: Mesh<Space> {
-            get throws {
+            get throws(Mesh<Space>.Error) {
                 try Mesh(
                     vertices: [at(0, 0, 0), at(1, 0, 0), at(1, 1, 0), at(0, 1, 0)],
                     faces: [Polygon(0, 1, 2, 3)]
@@ -31,7 +31,7 @@
         }
 
         static var cube: Mesh<Space>.Volume {
-            get throws {
+            get throws(Mesh<Space>.Error) {
                 let box = Mesh<Space>.box(lower: at(0, 0, 0), upper: at(1, 1, 1))
                 let cell = try Mesh<Space>.Volume.Cell(corners: (0..<8).map { Index(_unchecked: Ordinal(UInt($0))) })
                 return try Mesh<Space>.Volume(vertices: box.vertices, cells: [cell])
@@ -42,7 +42,9 @@
             let vertices = [Self.at(0, 0, 0), Self.at(1, 0, 0), Self.at(1, 1, 0)]
             let faces: [Polygon<Index<Space>>] = [Polygon(0, 1, 2)]
             Self.record("Mesh.init(vertices:faces:)", expected: 0) {
-                Benchmark.consume(try? Mesh(vertices: vertices, faces: faces))
+                do {
+                    Benchmark.consume(try Mesh(vertices: vertices, faces: faces))
+                } catch {}
             }
         }
 
@@ -148,7 +150,9 @@
             let outline = Self.outline
             let centre: Plane = Point(x: 0.5, y: 0.5)
             Self.record("Mesh.init(inside:around:cells:)", expected: 2468) {
-                Benchmark.consume(try? Mesh(inside: outline, around: centre, cells: 2))
+                do {
+                    Benchmark.consume(try Mesh(inside: outline, around: centre, cells: 2))
+                } catch {}
             }
         }
 
@@ -156,7 +160,9 @@
             let mesh = try Mesh<Int>(vertices: [1, 2, 3], faces: [Polygon(0, 1, 2)])
             let encoder = JSONEncoder()
             Self.record("Mesh.encode(to:)", expected: 22) {
-                Benchmark.consume(try? encoder.encode(mesh))
+                do {
+                    Benchmark.consume(try encoder.encode(mesh))
+                } catch {}
             }
         }
 
@@ -164,7 +170,9 @@
             let data = try JSONEncoder().encode(try Mesh<Int>(vertices: [1, 2, 3], faces: [Polygon(0, 1, 2)]))
             let decoder = JSONDecoder()
             Self.record("Mesh.init(from:)", expected: 45) {
-                Benchmark.consume(try? decoder.decode(Mesh<Int>.self, from: data))
+                do {
+                    Benchmark.consume(try decoder.decode(Mesh<Int>.self, from: data))
+                } catch {}
             }
         }
 
@@ -211,14 +219,18 @@
             let vertices = volume.vertices
             let cells = volume.cells
             Self.record("Mesh.Volume.init(vertices:cells:)", expected: 0) {
-                Benchmark.consume(try? Mesh<Space>.Volume(vertices: vertices, cells: cells))
+                do {
+                    Benchmark.consume(try Mesh<Space>.Volume(vertices: vertices, cells: cells))
+                } catch {}
             }
         }
 
         @Test func `Mesh.Volume.Cell.init(corners:)`() {
             let corners: [Index<Space>] = (0..<8).map { Index(_unchecked: Ordinal(UInt($0))) }
             Self.record("Mesh.Volume.Cell.init(corners:)", expected: 0) {
-                Benchmark.consume(try? Mesh<Space>.Volume.Cell(corners: corners))
+                do {
+                    Benchmark.consume(try Mesh<Space>.Volume.Cell(corners: corners))
+                } catch {}
             }
         }
 
@@ -275,7 +287,9 @@
                 Point(x: Double(Int(bitPattern: column)), y: Double(Int(bitPattern: row)))
             }
             Self.record("Mesh.Volume.init(below:layers:depth:)", expected: 37) {
-                Benchmark.consume(try? Mesh<Space>.Volume(below: top, layers: 2) { _ in 1 })
+                do {
+                    Benchmark.consume(try Mesh<Space>.Volume(below: top, layers: 2) { _ in 1 })
+                } catch {}
             }
         }
 
@@ -283,7 +297,9 @@
             let outline = Self.outline
             let centre: Plane = Point(x: 0.5, y: 0.5)
             Self.record("Mesh.Volume.init(under:around:depth:cells:)", expected: 6448) {
-                Benchmark.consume(try? Mesh<Space>.Volume(under: outline, around: centre, depth: 1, cells: 2))
+                do {
+                    Benchmark.consume(try Mesh<Space>.Volume(under: outline, around: centre, depth: 1, cells: 2))
+                } catch {}
             }
         }
     }
