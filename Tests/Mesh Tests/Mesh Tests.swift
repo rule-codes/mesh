@@ -437,10 +437,10 @@ extension `Mesh Tests` {
             #expect(mesh.vertices[48] == Point(x: 3, y: 3, z: 0))
             for step in (0...6) {
                 let t = Double(step) / 6
-                #expect(mesh.vertices[step] == patch.rows[0].value(at: t, interpolating: mix))
-                #expect(mesh.vertices[42 + step] == patch.rows[3].value(at: t, interpolating: mix))
-                #expect(mesh.vertices[step * 7] == patch.columns[0].value(at: t, interpolating: mix))
-                #expect(mesh.vertices[step * 7 + 6] == patch.columns[3].value(at: t, interpolating: mix))
+                #expect(mesh.vertices[step] == patch.row(at: 0.0, interpolating: mix).value(at: t, interpolating: mix))
+                #expect(mesh.vertices[42 + step] == patch.row(at: 1.0, interpolating: mix).value(at: t, interpolating: mix))
+                #expect(mesh.vertices[step * 7] == patch.column(at: 0.0, interpolating: mix).value(at: t, interpolating: mix))
+                #expect(mesh.vertices[step * 7 + 6] == patch.column(at: 1.0, interpolating: mix).value(at: t, interpolating: mix))
             }
         }
 
