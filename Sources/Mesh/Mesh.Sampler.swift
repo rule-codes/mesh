@@ -12,8 +12,11 @@ extension Mesh {
 
         @inlinable
         public init?(_ mesh: Mesh) where Vertex == Point<3, Scalar> {
+            let count = mesh.faces.reduce(0) { $0 + Swift.max($1.vertices.count - 2, 0) }
             var triangles: [(face: Int, corner: Int)] = []
             var running: [Scalar] = []
+            triangles.reserveCapacity(count)
+            running.reserveCapacity(count)
             var total: Scalar = 0
             for (face, polygon) in mesh.faces.enumerated() {
                 let corners = polygon.vertices.map { mesh.vertices[Int(bitPattern: $0)].coordinates }
