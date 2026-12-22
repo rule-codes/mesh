@@ -36,4 +36,3 @@ extension Mesh.Volume.Cell {
 
 extension Mesh.Volume.Cell: Equatable {}
 extension Mesh.Volume.Cell: Hashable {}
-extension Mesh.Volume.Cell: Sendable {}

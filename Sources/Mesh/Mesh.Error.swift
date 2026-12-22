@@ -1,6 +1,6 @@
 extension Mesh {
     // UNFROZEN: a new way to fail joins as the package grows.
-    public enum Error: Swift::Error, Equatable, Sendable {
+    public enum Error: Swift::Error, Equatable {
         case indexOutOfBounds
         case openOutline
         case outlineNotStarShaped
