@@ -2,7 +2,7 @@ import Mesh
 import Testing
 
 extension `Mesh Tests` {
-    @Suite struct `A mesh cannot be cut into zero cells` {}
+    @Suite(.timeLimit(.minutes(1))) struct `A mesh cannot be cut into zero cells` {}
 }
 
 extension `Mesh Tests`.`A mesh cannot be cut into zero cells` {
