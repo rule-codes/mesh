@@ -1,0 +1,348 @@
+import Mesh
+import Testing
+
+@Suite struct `Mesh Solids Tests` {}
+
+extension `Mesh Solids Tests` {
+    typealias Plane = Point<2, Double>
+    typealias Space = Point<3, Double>
+
+    static func rectangle(_ x: ClosedRange<Double>, _ y: ClosedRange<Double>) -> Polygon<Plane> {
+        Polygon(
+            Point(x: x.lowerBound, y: y.lowerBound),
+            Point(x: x.upperBound, y: y.lowerBound),
+            Point(x: x.upperBound, y: y.upperBound),
+            Point(x: x.lowerBound, y: y.upperBound)
+        )
+    }
+
+    static func square(_ half: Double, at height: Double) -> Polygon<Space> {
+        rectangle(-half...half, -half...half).map { Point(x: $0.x, y: $0.y, z: height) }
+    }
+
+    static func ring(_ count: Int, radius: Double, at height: Double) -> Polygon<Space> {
+        let points: [Space] = (0..<count).map { step in
+            let angle = 2 * Double.pi * Double(step) / Double(count)
+            return Point(x: radius * Double.cos(angle), y: radius * Double.sin(angle), z: height)
+        }
+        return Polygon(points[0], points[1], points[2], remaining: Array(points.dropFirst(3)))
+    }
+
+    static func area(_ flat: Mesh<Plane>) -> Double {
+        flat.faces.reduce(0) { sum, face in
+            let c = face.vertices.map { flat.vertices[$0] }
+            return sum + ((c[1].x - c[0].x) * (c[2].y - c[0].y) - (c[1].y - c[0].y) * (c[2].x - c[0].x)) / 2
+        }
+    }
+
+    static func enclosed(_ polygon: Polygon<Plane>) -> Double {
+        polygon.edges.reduce(0.0) { sum, edge in
+            let cross: Double = edge.start.x * edge.end.y - edge.end.x * edge.start.y
+            return sum + cross / 2
+        }
+    }
+
+    static func volume(_ solid: Mesh<Space>) throws -> Double {
+        #expect(solid.isWatertight)
+        #expect(solid.disagreeing.isEmpty)
+        return try solid.volume()
+    }
+
+    static var up: Vector<3, Double> { Vector(x: 0, y: 1, z: 0) }
+
+    static var bar: Mesh<Plane> {
+        get throws { try Mesh(filling: rectangle(-0.5...0.5, -0.5...0.5)) }
+    }
+
+    static var elbow: [Space] { [Point(x: 0, y: 0, z: 0), Point(x: 0, y: 0, z: 5), Point(x: 5, y: 0, z: 5)] }
+}
+
+extension `Mesh Solids Tests` {
+    @Test
+    func `A filled outline keeps its area less that of its holes`() throws {
+        let holes = [Self.rectangle(1...2, 1...2), Self.rectangle(4...5, 1...3).reversed, Self.rectangle(1...2, 3...5)]
+        let flat = try Mesh(filling: Self.rectangle(0...6, 0...6), holes: holes)
+        #expect(flat.vertices.count == 16)
+        #expect(flat.faces.count == 20)
+        #expect(flat.outline.count == 16)
+        #expect(abs(Self.area(flat) - 31) < 1e-12)
+        let clockwise = try Mesh(filling: Self.rectangle(0...6, 0...6).reversed, holes: holes)
+        #expect(abs(Self.area(clockwise) - 31) < 1e-12)
+    }
+
+    @Test
+    func `A filled outline keeps the points on its straight sides`() throws {
+        let points: [Plane] = [(0, 0), (1, 0), (2, 0), (3, 0), (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3), (0, 1)]
+            .map { Point(x: $0.0, y: $0.1) }
+        let flat = try Mesh(filling: Polygon(vertices: points))
+        #expect(flat.faces.count == 9)
+        #expect(flat.outline.count == 11)
+        #expect(Self.area(flat) == 7)
+    }
+
+    @Test(arguments: 1...40)
+    func `A jagged outline with a jagged hole fills without a gap`(seed: Int) throws {
+        func jagged(_ count: Int, _ low: Double, _ high: Double, _ salt: Int) throws -> Polygon<Plane> {
+            try Polygon(
+                vertices: (0..<count).map { step in
+                    let share = Double((step * step * 7919 + (seed + salt) * 104_729 * (step + 1)) % 1009) / 1009
+                    let angle = 2 * Double.pi * Double(step) / Double(count)
+                    let radius = low + (high - low) * share
+                    return Point(x: radius * Double.cos(angle), y: radius * Double.sin(angle))
+                }
+            )
+        }
+        let (outline, hole) = (try jagged(40, 3, 9, 0), try jagged(23, 0.5, 2.5, 5))
+        let flat = try Mesh(filling: outline, holes: [hole])
+        #expect(flat.faces.count == 63)
+        #expect(flat.outline.count == 63)
+        #expect(abs(Self.area(flat) - Self.enclosed(outline) + Self.enclosed(hole)) < 1e-10)
+        let solid = try Self.volume(Mesh(raising: flat, from: -1, to: 1))
+        #expect(abs(solid - 2 * Self.area(flat)) < 1e-9)
+    }
+
+    @Test
+    func `An outline that crosses or touches itself is refused`() throws {
+        let bow: Polygon<Plane> = Polygon(Point(x: 0, y: 0), Point(x: 2, y: 2), Point(x: 2, y: 0), Point(x: 0, y: 2))
+        let spike: Polygon<Plane> = Polygon(Point(x: 0, y: 0), Point(x: 2, y: 0), Point(x: 1, y: 0), Point(x: 1, y: 2))
+        let double: Polygon<Plane> = Polygon(Point(x: 0, y: 0), Point(x: 0, y: 0), Point(x: 1, y: 0), Point(x: 1, y: 2))
+        for outline in [bow, spike, double] {
+            #expect(throws: Mesh<Plane>.Error.outlineCrossesItself) { try Mesh(filling: outline) }
+        }
+        let square = Self.rectangle(0...4, 0...4)
+        #expect(throws: Mesh<Plane>.Error.outlineCrossesItself) {
+            try Mesh(filling: square, holes: [Self.rectangle(3...5, 1...2)])
+        }
+        #expect(throws: Mesh<Plane>.Error.holeOutsideOutline) {
+            try Mesh(filling: square, holes: [Self.rectangle(5...6, 1...2)])
+        }
+        #expect(throws: Mesh<Plane>.Error.holeOutsideOutline) {
+            try Mesh(filling: square, holes: [Self.rectangle(1...3, 1...3), Self.rectangle(1.5...2, 1.5...2)])
+        }
+        let folded = bow.map { Space(x: $0.x, y: $0.y, z: 0) }
+        #expect(throws: Mesh<Space>.Error.outlineCrossesItself) { try Mesh(filling: folded, within: 0) }
+    }
+
+    @Test
+    func `A face in space keeps its points and refuses one off its plane`() throws {
+        func tilted(_ polygon: Polygon<Plane>) -> Polygon<Space> {
+            polygon.map { Point(x: $0.x, y: $0.y, z: $0.x + 2 * $0.y) }
+        }
+        let outline = tilted(Self.rectangle(0...4, 0...4))
+        let hole = tilted(Self.rectangle(1...2, 1...3))
+        let face = try Mesh(filling: outline, holes: [hole], within: 1e-9)
+        #expect(face.vertices == outline.vertices + hole.vertices)
+        let total: Vector<3, Double> = face.areas().reduce(.zero, +)
+        #expect((total - Vector(x: -14, y: -28, z: 14)).length < 1e-9)
+        var bent = outline.vertices
+        bent[2] = Point(x: 4, y: 4, z: 13)
+        let raised = try Polygon(vertices: bent)
+        #expect(throws: Mesh<Space>.Error.notPlanar) { try Mesh(filling: raised, within: 0.01) }
+        #expect(throws: Mesh<Space>.Error.invalidTolerance) { try Mesh(filling: outline, within: -1) }
+    }
+
+    @Test
+    func `A raised outline with a hole is a closed solid`() throws {
+        let flat = try Mesh(filling: Self.rectangle(0...4, 0...3), holes: [Self.rectangle(1...2, 1...2)])
+        let solid = try Mesh(raising: flat, from: 1, to: 3)
+        #expect(abs(try Self.volume(solid) - 22) < 1e-12)
+        #expect(solid.vertices.count == 16)
+        #expect(throws: Mesh<Space>.Error.withoutExtent) { try Mesh(raising: flat, from: 1, to: 1) }
+        #expect(throws: Mesh<Space>.Error.folded) { try Mesh(raising: flat.reversed, from: 0, to: 1) }
+        let overlapping = flat.appending(flat.map { Point(x: $0.x + 0.5, y: $0.y) })
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try Mesh(raising: overlapping, from: 0, to: 1) }
+    }
+
+    @Test
+    func `A disk raised is a closed solid without unused points`() throws {
+        let disk = Mesh<Plane>.disk(radius: 1, cells: 3)
+        let solid = try Mesh(raising: disk, from: 0, to: 2)
+        let sum = disk.faces.reduce(0.0) { $0 + Self.enclosed($1.map { disk.vertices[$0] }) }
+        #expect(abs(try Self.volume(solid) - 2 * sum) < 1e-12)
+        #expect(solid.vertices.count == 2 * disk.vertices.count)
+    }
+
+    @Test
+    func `A solid joins outlines of the same and of other counts`() throws {
+        let frustum = try Mesh(joining: [Self.square(1, at: 0), Self.square(0.5, at: 3)], within: 0)
+        #expect(abs(try Self.volume(frustum) - 7) < 1e-12)
+        let downward = try Mesh(joining: [Self.square(0.5, at: 3), Self.square(1, at: 0)], within: 0)
+        #expect(abs(try Self.volume(downward) - 7) < 1e-12)
+        let waist = try Mesh(
+            joining: [Self.square(2, at: 0), Self.ring(12, radius: 1, at: 2), Self.ring(5, radius: 2, at: 4)],
+            within: 1e-9
+        )
+        #expect(try Self.volume(waist) > 0)
+    }
+
+    @Test
+    func `Outlines joined into a ring need no caps`() throws {
+        let count = 12
+        let sections: [Polygon<Space>] = (0..<count).map { step in
+            let angle = 2 * Double.pi * Double(step) / Double(count)
+            return Self.rectangle(-0.5...0.5, -0.5...0.5).map { point in
+                Point(x: (4 + point.x) * Double.cos(angle), y: (4 + point.x) * Double.sin(angle), z: point.y)
+            }
+        }
+        let solid = try Mesh(joining: sections, seam: .closed, within: 1e-9)
+        let expected = Double(count) / 2 * Double.sin(2 * Double.pi / Double(count)) * (4.5 * 4.5 - 3.5 * 3.5)
+        #expect(solid.faces.count == 4 * count)
+        #expect(abs(try Self.volume(solid) - expected) < 1e-9)
+    }
+
+    @Test
+    func `Outlines that do not face the same way are refused`() throws {
+        #expect(throws: Mesh<Space>.Error.sectionsDisagree) {
+            try Mesh(joining: [Self.square(1, at: 0), Self.square(1, at: 1).reversed], within: 0)
+        }
+        #expect(throws: Mesh<Space>.Error.sectionsDisagree) {
+            try Mesh(joining: [Self.square(1, at: 0), Self.square(1, at: 2), Self.square(1, at: 1)], within: 0)
+        }
+        #expect(throws: Mesh<Space>.Error.withoutExtent) { try Mesh(joining: [Self.square(1, at: 0)], within: 0) }
+        let twisted = Self.square(1, at: 1).map { Space(x: -$0.x, y: -$0.y, z: $0.z) }
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try Mesh(joining: [Self.square(1, at: 0), twisted], within: 0) }
+    }
+
+    @Test(arguments: [(.miter, 0.25), (.bevel, 0.125), (.round(steps: 4), 0.5 * 0.38268343236508984)] as [(Mesh<Space>.Join, Double)])
+    func `A tube turns a corner with the join it is given`(join: Mesh<Space>.Join, corner: Double) throws {
+        let solid = try Mesh(sweeping: Self.bar, along: Self.elbow, up: Self.up, join: join)
+        #expect(abs(try Self.volume(solid) - (9.75 + corner)) < 1e-9)
+    }
+
+    @Test
+    func `A tube keeps the hole of its section and its direction up`() throws {
+        let pipe = try Mesh(filling: Self.rectangle(-1...1, -0.5...0.5), holes: [Self.rectangle(-0.5...0.5, -0.25...0.25)])
+        for join in [Mesh<Space>.Join.miter, .bevel, .round(steps: 3)] {
+            #expect(try Self.volume(Mesh(sweeping: pipe, along: Self.elbow, up: Self.up, join: join)) > 13)
+        }
+        let straight = try Mesh(sweeping: pipe, along: Array(Self.elbow.prefix(2)), up: Self.up)
+        #expect(abs(try Self.volume(straight) - 7.5) < 1e-12)
+        #expect(straight.vertices.map(\.y).max() == 0.5)
+        #expect(straight.vertices.map(\.x).max() == 1)
+    }
+
+    @Test
+    func `A path that closes on itself gives a ring`() throws {
+        let path: [Space] = [
+            Point(x: 0, y: 0, z: 0), Point(x: 0, y: 0, z: 4), Point(x: 4, y: 0, z: 4), Point(x: 4, y: 0, z: 0),
+        ]
+        let ring = try Mesh(sweeping: Self.bar, along: path, up: Self.up, seam: .closed)
+        #expect(ring.vertices.count == 16)
+        #expect(ring.faces.count == 16)
+        #expect(abs(try Self.volume(ring) - 16) < 1e-9)
+    }
+
+    @Test
+    func `A closed path out of one plane shares its twist over its length`() throws {
+        let path: [Space] = (0..<24).map { step in
+            let angle = 2 * Double.pi * Double(step) / 24
+            return Point(x: 5 * Double.cos(angle), y: 5 * Double.sin(angle), z: 1.5 * Double.sin(2 * angle + 0.4))
+        }
+        for join in [Mesh<Space>.Join.miter, .bevel, .round(steps: 2)] {
+            let ring = try Mesh(
+                sweeping: Self.bar,
+                along: path,
+                up: Vector(x: 0, y: 0, z: 1),
+                seam: .closed,
+                join: join
+            )
+            let length = path.indices.reduce(0.0) { $0 + path[$1].distance(to: path[($1 + 1) % path.count]) }
+            #expect(abs(try Self.volume(ring) - length) < 0.02 * length)
+        }
+    }
+
+    @Test
+    func `A path that folds back, stands still or crosses its tube is refused`() throws {
+        let bar = try Self.bar
+        func tube(_ points: [(Double, Double)]) throws -> Mesh<Space> {
+            try Mesh(sweeping: bar, along: points.map { Point(x: $0.0, y: 0, z: $0.1) }, up: Self.up)
+        }
+        #expect(throws: Mesh<Space>.Error.pathFoldsBack) { try tube([(0, 0), (0, 5), (0, 2)]) }
+        #expect(throws: Mesh<Space>.Error.withoutExtent) { try tube([(0, 0), (0, 5), (0, 5)]) }
+        #expect(throws: Mesh<Space>.Error.withoutExtent) { try tube([(0, 0)]) }
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try tube([(0, 0), (0, 0.2), (5, 0.2)]) }
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try tube([(0, 0), (0, 9), (5, 9), (5, 4), (-5, 4)]) }
+        #expect(throws: Mesh<Space>.Error.withoutExtent) {
+            try Mesh(sweeping: bar, along: Self.elbow, up: Vector(x: 0, y: 0, z: 1))
+        }
+    }
+
+    @Test(arguments: [3, 8, 64] as [Cardinal])
+    func `A cylinder and a cone have the volume of their base times their height`(meridians: Cardinal) throws {
+        let count = Double(Int(bitPattern: meridians))
+        let base = count / 2 * Double.sin(2 * Double.pi / count) * 4
+        let cylinder = Mesh<Space>.cylinder(radius: 2, height: 3, meridians: meridians)
+        let cone = Mesh<Space>.cone(radius: 2, height: 3, meridians: meridians)
+        #expect(abs(try Self.volume(cylinder) - 3 * base) < 1e-9)
+        #expect(abs(try Self.volume(cone) - base) < 1e-9)
+        #expect(cylinder.faces.dropFirst(2).count == Int(bitPattern: meridians))
+        #expect(cone.vertices.dropFirst().count == Int(bitPattern: meridians))
+        #expect(cone.faces.dropFirst().count == Int(bitPattern: meridians))
+    }
+
+    @Test
+    func `A sphere from an icosahedron nears the ball with even triangles`() throws {
+        let missing = try ([1, 2, 4, 8] as [Cardinal]).map { divisions -> Double in
+            let sphere = Mesh<Space>.sphere(radius: 2, divisions: divisions)
+            let count = Int(bitPattern: divisions)
+            #expect(sphere.vertices.count == 10 * count * count + 2)
+            #expect(sphere.faces.count == 20 * count * count)
+            #expect(sphere.vertices.allSatisfy { abs($0.coordinates.length - 2) < 1e-12 })
+            return 32 * Double.pi / 3 - (try Self.volume(sphere))
+        }
+        #expect(missing.allSatisfy { $0 > 0 })
+        #expect(zip(missing, missing.dropFirst()).allSatisfy { $1 < $0 / 2.5 })
+    }
+
+    @Test
+    func `Moving the faces of a box moves each by the distance`() throws {
+        let box = Mesh<Space>.box(lower: Point(x: 0, y: 0, z: 0), upper: Point(x: 2, y: 3, z: 4))
+        for solid in [box, box.triangulated, box.subdivided()] {
+            #expect(abs(try Self.volume(solid.offset(by: 0.5)) - 60) < 1e-9)
+            #expect(abs(try Self.volume(solid.offset(by: -0.5)) - 6) < 1e-9)
+            #expect(throws: Mesh<Space>.Error.crossesItself) { try solid.offset(by: -1.0) }
+            #expect(throws: Mesh<Space>.Error.crossesItself) { try solid.offset(by: -9.0) }
+        }
+        #expect(try box.offset(by: 0.0) == box)
+    }
+
+    @Test
+    func `Moving a sphere gives a sphere and never one turned inside out`() throws {
+        let sphere = Mesh<Space>.sphere(radius: 2, divisions: 6)
+        let wider = try sphere.offset(by: 1.0)
+        #expect(wider.vertices.allSatisfy { abs($0.coordinates.length - 3) < 0.02 })
+        #expect(try Self.volume(sphere.offset(by: -1.0)) > 0)
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try sphere.offset(by: -3.0) }
+    }
+
+    @Test
+    func `Moving faces across a gap or of an open surface is refused`() throws {
+        let outline: [Plane] = [(0, 0), (3, 0), (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3)].map { Point(x: $0.0, y: $0.1) }
+        let clip = try Mesh(raising: Mesh(filling: Polygon(vertices: outline)), from: 0, to: 1)
+        #expect(abs(try Self.volume(clip.offset(by: 0.25)) - (3.5 * 3.5 - 0.5 * 2) * 1.5) < 1e-9)
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try clip.offset(by: 0.6) }
+        let open = try Mesh(vertices: clip.vertices, faces: Array(clip.faces.dropLast()))
+        #expect(throws: Mesh<Space>.Error.notWatertight) { try open.offset(by: 0.1) }
+    }
+
+    @Test
+    func `Single precision solids far from the origin are not taken to cross themselves`() throws {
+        typealias Coarse = Point<3, Float>
+        let section = Self.rectangle(-0.5...0.5, -0.5...0.5).map { Point<2, Float>(x: Float($0.x), y: Float($0.y)) }
+        let path: [Coarse] = (0..<16).map { step in
+            let angle = 2 * Float.pi * Float(step) / 16
+            return Point(x: 90 + 5 * Float.cos(angle), y: 70 + 5 * Float.sin(angle), z: 40 + 2 * Float.cos(2 * angle))
+        }
+        let ring = try Mesh<Coarse>(
+            sweeping: Mesh(filling: section),
+            along: path,
+            up: Vector(x: 0, y: 0, z: 1),
+            seam: .closed,
+            join: .round(steps: 3)
+        )
+        let wider: Float = try ring.offset(by: 0.1).volume()
+        let volume: Float = try ring.volume()
+        #expect(ring.isWatertight)
+        #expect(volume > 30 && wider > volume)
+    }
+}

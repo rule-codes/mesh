@@ -30,6 +30,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `Mesh` (struct)
 - `Mesh.Element` (enum)
 - `Mesh.Error` (enum)
+- `Mesh.Join` (enum)
 - `Mesh.Sampler` (struct)
 - `Mesh.Sampler.Location` (struct)
 - `Mesh.Seam` (enum)

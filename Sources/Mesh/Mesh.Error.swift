@@ -13,5 +13,12 @@ extension Mesh {
         case oneSided
         case invalidTolerance
         case ambiguousGap
+        case outlineCrossesItself
+        case holeOutsideOutline
+        case notPlanar
+        case crossesItself
+        case withoutExtent
+        case pathFoldsBack
+        case sectionsDisagree
     }
 }
