@@ -1,0 +1,227 @@
+#if Solid
+    import Mesh_Solid
+    import Point
+    import Testing
+
+    @Suite struct `Mesh Tests` {
+        typealias Space = Point<3, Double>
+
+        struct Chance {
+            var state: UInt64
+
+            mutating func callAsFunction(_ range: ClosedRange<Double>) -> Double {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return range.lowerBound + (range.upperBound - range.lowerBound) * Double(state >> 11) * 0x1p-53
+            }
+        }
+
+        static func box(_ x: Double, _ y: Double, _ z: Double, _ width: Double, _ depth: Double, _ height: Double) -> Mesh<Space> {
+            .box(lower: Point(x: x, y: y, z: z), upper: Point(x: x + width, y: y + depth, z: z + height))
+        }
+
+        static func cube(_ x: Double, _ y: Double, _ z: Double) -> Mesh<Space> { box(x, y, z, 1, 1, 1) }
+
+        static func ball(_ x: Double, _ y: Double, _ z: Double, radius: Double) -> Mesh<Space> {
+            Mesh<Space>.sphere(radius: radius, divisions: 2).map { Point(x: $0.x + x, y: $0.y + y, z: $0.z + z) }
+        }
+
+        static func volumes(
+            _ one: Mesh<Space>,
+            _ other: Mesh<Space>
+        ) throws -> (union: Double, difference: Double, intersection: Double, either: Double) {
+            (
+                try one.union(other).volume(), try one.subtracting(other).volume(), try one.intersection(other).volume(),
+                try one.combined(with: other, by: .symmetricDifference).volume()
+            )
+        }
+
+        static func isNear(_ one: Double, _ other: Double) -> Bool { abs(one - other) < 1e-9 }
+    }
+
+    extension `Mesh Tests` {
+        @Test
+        func `two boxes that overlap give the volumes of union, difference, intersection and symmetric difference`() throws {
+            let volumes = try Self.volumes(Self.box(0, 0, 0, 2, 2, 2), Self.box(1, 1, 1, 2, 2, 2))
+            #expect(Self.isNear(volumes.union, 15))
+            #expect(Self.isNear(volumes.difference, 7))
+            #expect(Self.isNear(volumes.intersection, 1))
+            #expect(Self.isNear(volumes.either, 14))
+        }
+
+        @Test(
+            arguments: [
+                ("face", (1, 0, 0)), ("half a face", (1, 0.5, 0)), ("edge", (1, 1, 0)), ("part of an edge", (1, 1, 0.5)),
+                ("corner", (1, 1, 1)), ("nothing", (3, 0, 0)),
+            ] as [(String, (Double, Double, Double))]
+        )
+        func `boxes that only touch have no intersection, and a union of both volumes`(name: String, at: (Double, Double, Double)) throws {
+            let volumes = try Self.volumes(Self.cube(0, 0, 0), Self.cube(at.0, at.1, at.2))
+            #expect(Self.isNear(volumes.union, 2), "\(name)")
+            #expect(Self.isNear(volumes.difference, 1), "\(name)")
+            #expect(volumes.intersection == 0, "\(name)")
+            #expect(Self.isNear(volumes.either, 2), "\(name)")
+        }
+
+        @Test
+        func `a shared face disappears from a union, and an empty result has no faces`() throws {
+            let union = try Self.cube(0, 0, 0).union(Self.cube(1, 0, 0))
+            #expect(!union.faces.contains { face in face.vertices.allSatisfy { union.vertices[$0].x == 1 } })
+            #expect(try Self.cube(0, 0, 0).intersection(Self.cube(1, 0, 0)).faces.isEmpty)
+            #expect(try Self.cube(0, 0, 0).subtracting(Self.cube(0, 0, 0)).faces.isEmpty)
+            #expect(try Self.cube(0, 0, 0).combined(with: Self.cube(0, 0, 0), by: .symmetricDifference).faces.isEmpty)
+        }
+
+        @Test
+        func `the same box, a box inside, and a box flush with a side`() throws {
+            let same = try Self.volumes(Self.cube(0, 0, 0), Self.cube(0, 0, 0))
+            #expect(Self.isNear(same.union, 1) && Self.isNear(same.intersection, 1))
+            #expect(same.difference == 0 && same.either == 0)
+            let inside = try Self.volumes(Self.box(0, 0, 0, 3, 3, 3), Self.cube(1, 1, 1))
+            #expect(Self.isNear(inside.union, 27) && Self.isNear(inside.intersection, 1))
+            #expect(Self.isNear(inside.difference, 26) && Self.isNear(inside.either, 26))
+            let flush = try Self.volumes(Self.box(0, 0, 0, 3, 3, 3), Self.cube(1, 1, 2))
+            #expect(Self.isNear(flush.union, 27) && Self.isNear(flush.intersection, 1))
+            #expect(Self.isNear(flush.difference, 26) && Self.isNear(flush.either, 26))
+        }
+
+        @Test
+        func `the empty solid adds and removes nothing`() throws {
+            let box = Self.cube(0, 0, 0)
+            #expect(Self.isNear(try box.union(.empty).volume(), 1))
+            #expect(Self.isNear(try box.subtracting(.empty).volume(), 1))
+            #expect(try box.intersection(.empty).faces.isEmpty)
+            #expect(try Mesh<Space>.empty.union(.empty).faces.isEmpty)
+        }
+
+        @Test(arguments: 1...12)
+        func `volumes of random solids add up`(seed: UInt64) throws {
+            var chance = Chance(state: seed &* 7919)
+            let one = Self.box(chance(-1...0), chance(-1...0), chance(-1...0), chance(0.5...2), chance(0.5...2), chance(0.5...2))
+            let other =
+                seed.isMultiple(of: 2)
+                ? Self.ball(chance(-1...1), chance(-1...1), chance(-1...1), radius: chance(0.3...1.2))
+                : Self.box(chance(-1...0), chance(-1...0), chance(-1...0), chance(0.5...2), chance(0.5...2), chance(0.5...2))
+            let volumes = try Self.volumes(one, other)
+            let (first, second) = (try one.volume(), try other.volume())
+            #expect(Self.isNear(volumes.union + volumes.intersection, first + second))
+            #expect(Self.isNear(volumes.difference + volumes.intersection, first))
+            #expect(Self.isNear(volumes.either, volumes.union - volumes.intersection))
+        }
+
+        @Test
+        func `two spheres give volumes that add up`() throws {
+            let (one, other) = (Self.ball(0, 0, 0, radius: 1), Self.ball(0.7, 0.2, 0.1, radius: 0.8))
+            let volumes = try Self.volumes(one, other)
+            #expect(Self.isNear(volumes.union + volumes.intersection, try one.volume() + other.volume()))
+        }
+
+        @Test(arguments: 1...4)
+        func `solids built from boxes on a grid fill the cells that a count says they fill`(seed: UInt64) throws {
+            var chance = Chance(state: seed)
+            var solid = Mesh<Space>.empty
+            var cells: Set<SIMD3<Int>> = []
+            for _ in 0..<5 {
+                let low = SIMD3(Int(chance(0...2.99)), Int(chance(0...2.99)), Int(chance(0...2.99)))
+                let size = SIMD3(Int(chance(1...2.99)), Int(chance(1...2.99)), Int(chance(1...2.99)))
+                let operation = Mesh<Space>.Operation.allCases[[0, 1, 3, 3][Int(chance(0...3.99))]]
+                let tool = Self.box(Double(low.x), Double(low.y), Double(low.z), Double(size.x), Double(size.y), Double(size.z))
+                var filled: Set<SIMD3<Int>> = []
+                for x in 0..<size.x { for y in 0..<size.y { for z in 0..<size.z { filled.insert(low &+ SIMD3(x, y, z)) } } }
+                solid = try solid.combined(with: tool, by: operation)
+                switch operation {
+                case .union: cells.formUnion(filled)
+                case .difference: cells.subtract(filled)
+                case .intersection: cells.formIntersection(filled)
+                case .symmetricDifference: cells.formSymmetricDifference(filled)
+                }
+                #expect(Self.isNear(try solid.volume(), Double(cells.count)))
+            }
+        }
+
+        @Test
+        func `many operations in a row leave a sound solid`() throws {
+            var chance = Chance(state: 5)
+            var solid = Self.box(0, 0, 0, 4, 4, 4)
+            for step in 0..<10 {
+                let before = try solid.volume()
+                let tool = Self.box(chance(-0.5...3), chance(-0.5...3), chance(-0.5...3), 1.1, 0.9, 1.3)
+                let shared = try solid.intersection(tool).volume()
+                solid = step.isMultiple(of: 3) ? try solid.union(tool) : try solid.subtracting(tool)
+                let expected = step.isMultiple(of: 3) ? before + (try tool.volume()) - shared : before - shared
+                #expect(abs(try solid.volume() - expected) < 1e-8)
+            }
+        }
+    }
+
+    extension `Mesh Tests` {
+        @Test(arguments: [(0.3, 0.1, 1, 0.2), (1, 0, 0, 0), (1, 1, 1, 0.1), (0, 0, -1, 0.5)] as [(Double, Double, Double, Double)])
+        func `the two parts of a cut are closed and have the volume of the whole`(x: Double, y: Double, z: Double, offset: Double) throws {
+            let plane = try Plane(point: Point(x: offset, y: offset, z: offset), normal: Vector(x: x, y: y, z: z))
+            for whole in [Self.box(-1, -1, -1, 2, 2, 2), Self.ball(0, 0, 0, radius: 1)] {
+                let (front, behind) = try whole.cut(by: plane)
+                #expect(Self.isNear(try front.volume() + behind.volume(), try whole.volume()))
+                #expect(front.vertices.allSatisfy { plane.height(of: $0) > -1e-12 })
+                #expect(behind.vertices.allSatisfy { plane.height(of: $0) < 1e-12 })
+                #expect(!front.faces.isEmpty && !behind.faces.isEmpty)
+            }
+        }
+
+        @Test
+        func `a cut without caps is open where the plane passes, and nowhere else`() throws {
+            let plane = try Plane(point: Point(x: 0.0, y: 0, z: 0.5), normal: Vector(x: 0, y: 0, z: 1))
+            let (front, behind) = try Self.cube(0, 0, 0).cut(by: plane, caps: .open)
+            for part in [front, behind] {
+                #expect(!part.isWatertight)
+                #expect(part.outline.allSatisfy { part.vertices[$0.start].z == 0.5 && part.vertices[$0.end].z == 0.5 })
+            }
+        }
+
+        @Test
+        func `a plane that misses or only touches leaves the solid whole on its side`() throws {
+            for height in [1.0, 5] {
+                let plane = try Plane(point: Point(x: 0.0, y: 0, z: height), normal: Vector(x: 0, y: 0, z: 1))
+                let (front, behind) = try Self.cube(0, 0, 0).cut(by: plane)
+                #expect(front.faces.isEmpty)
+                #expect(Self.isNear(try behind.volume(), 1))
+                let turned = try Self.cube(0, 0, 0).cut(by: plane.reversed)
+                #expect(turned.behind.faces.isEmpty)
+                #expect(Self.isNear(try turned.front.volume(), 1))
+            }
+        }
+
+        @Test
+        func `the caller blends the values of new corners`() throws {
+            let box = Self.cube(0, 0, 0).map { (place: $0, shade: 10 * $0.x + $0.z) }
+            let other = Self.box(0.5, 0.25, 0.25, 2, 0.5, 0.5).map { (place: $0, shade: -1.0) }
+            func shade(_ blend: Mesh<(place: Space, shade: Double)>.Blend<Double>) -> (place: Space, shade: Double, isTurned: Bool) {
+                let sum = zip(blend.corners, blend.weights).reduce(0) { $0 + $1.0.shade * $1.1 }
+                return (blend.position, sum, blend.isReversed)
+            }
+            let result = try box.combined(with: other, by: .difference, position: \.place, vertex: shade)
+            #expect(result.vertices.contains { $0.isTurned })
+            for vertex in result.vertices {
+                #expect(vertex.isTurned == (vertex.shade == -1))
+                #expect(vertex.isTurned || Self.isNear(vertex.shade, 10 * vertex.place.x + vertex.place.z))
+            }
+            let plane = try Plane(point: Point(x: 0.3, y: 0, z: 0), normal: Vector(x: 1, y: 0.2, z: 0.1))
+            let parts = try box.cut(by: plane, position: \.place) { ($0.surface, shade($0)) }
+            #expect(parts.front.vertices.contains { $0.0 == .cap })
+            #expect(parts.front.vertices.allSatisfy { Self.isNear($0.1.shade, 10 * $0.1.place.x + $0.1.place.z) })
+        }
+
+        @Test
+        func `a mesh that is no solid is refused`() throws {
+            let box = Self.cube(0, 0, 0)
+            let open = try Mesh(vertices: box.vertices, faces: Array(box.faces.dropFirst()))
+            let turned = try Mesh(vertices: box.vertices, faces: [box.faces[0].reversed] + box.faces.dropFirst())
+            let endless = box.map { Point(x: $0.x, y: $0.y, z: $0.z == 1 ? .infinity : $0.z) }
+            #expect(throws: Mesh<Space>.Error.notWatertight) { try open.union(box) }
+            #expect(throws: Mesh<Space>.Error.notWatertight) { try box.union(open) }
+            #expect(throws: Mesh<Space>.Error.windingsDisagree) { try turned.union(box) }
+            #expect(throws: Mesh<Space>.Error.insideOut) { try box.subtracting(box.reversed) }
+            #expect(throws: Mesh<Space>.Error.nonfinite) { try endless.union(box) }
+            let plane = try Plane(point: Point(x: 0.5, y: 0, z: 0), normal: Vector(x: 1, y: 0, z: 0))
+            #expect(throws: Mesh<Space>.Error.notWatertight) { try open.cut(by: plane) }
+        }
+    }
+#endif

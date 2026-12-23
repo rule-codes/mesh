@@ -20,5 +20,7 @@ extension Mesh {
         case withoutExtent
         case pathFoldsBack
         case sectionsDisagree
+        case insideOut
+        case nonfinite
     }
 }

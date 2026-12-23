@@ -457,7 +457,7 @@ extension Mesh {
 
 extension Mesh {
     @inlinable
-    internal init(validated vertices: [Vertex], faces: [Polygon<Index<Vertex>>]) {
+    package init(validated vertices: [Vertex], faces: [Polygon<Index<Vertex>>]) {
         self.vertices = vertices
         self.faces = faces
     }
