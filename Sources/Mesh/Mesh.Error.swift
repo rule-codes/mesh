@@ -7,5 +7,11 @@ extension Mesh {
         case folded
         case notQuadrilateral
         case notHexahedron
+        case notWatertight
+        case windingsDisagree
+        case branchingEdge
+        case oneSided
+        case invalidTolerance
+        case ambiguousGap
     }
 }

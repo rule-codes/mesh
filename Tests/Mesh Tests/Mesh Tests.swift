@@ -623,3 +623,147 @@ extension `Mesh Tests` {
         }
     }
 }
+
+extension `Mesh Tests` {
+    fileprivate static func soundness(_ mesh: Mesh<Position>) -> Bool {
+        mesh.isWatertight && mesh.disagreeing.isEmpty
+    }
+
+    fileprivate static func turned(_ mesh: Mesh<Position>, _ face: Int) throws -> Mesh<Position> {
+        var faces = mesh.faces
+        faces[face] = faces[face].reversed
+        return try Mesh(vertices: mesh.vertices, faces: faces)
+    }
+
+    @Suite
+    struct `Mesh soundness contracts` {
+        @Test
+        func `A missing face leaves its edges without an opposite`() throws {
+            let box = try `Mesh Tests`.cube()
+            let open = try Mesh(vertices: box.vertices, faces: Array(box.faces.dropLast()))
+            #expect(box.isWatertight)
+            #expect(box.unpaired.isEmpty)
+            #expect(!open.isWatertight)
+            #expect(open.unpaired.count == 4)
+            #expect(throws: Mesh<Position>.Error.notWatertight) { () throws -> Double in try open.volume() }
+        }
+
+        @Test
+        func `A turned face disagrees and orienting turns it back`() throws {
+            let box = try `Mesh Tests`.cube()
+            let damaged = try `Mesh Tests`.turned(box, 2)
+            #expect(damaged.disagreeing.count == 4)
+            #expect(throws: Mesh<Position>.Error.windingsDisagree) { () throws -> Double in try damaged.volume() }
+            #expect(try damaged.oriented() == box)
+        }
+
+        @Test
+        func `A strip with a half turn is refused for agreeing windings`() throws {
+            let vertices: [Position] = (0..<8).map { Position(x: Double($0), y: 0, z: 0) }
+            func index(_ i: Int) -> Index<Position> { Index(_unchecked: Ordinal(UInt(i))) }
+            var faces = (0..<3).map { column in
+                Polygon(index(column), index(column + 1), index(column + 5), index(column + 4))
+            }
+            faces.append(Polygon(index(3), index(4), index(0), index(7)))
+            let strip = try Mesh(vertices: vertices, faces: faces)
+            #expect(throws: Mesh<Position>.Error.oneSided) { try strip.oriented() }
+        }
+
+        @Test
+        func `Three faces on one edge cannot be oriented`() throws {
+            let box = try `Mesh Tests`.cube()
+            let branched = try Mesh(vertices: box.vertices, faces: box.faces + [box.faces[0]])
+            #expect(throws: Mesh<Position>.Error.branchingEdge) { try branched.oriented() }
+        }
+
+        @Test
+        func `The volume of a box is exact and changes sign with its winding`() throws {
+            let box = Mesh<Position>.box(lower: Position(x: 1, y: 1, z: 1), upper: Position(x: 2, y: 3, z: 4))
+            let volume: Double = try box.volume()
+            let reversed: Double = try box.reversed.volume()
+            #expect(volume == 6)
+            #expect(reversed == -6)
+        }
+
+        @Test
+        func `The volume of a finer sphere is nearer that of the ball`() throws {
+            let ball = 4 * Double.pi / 3
+            let errors = try ([8, 16, 32, 64] as [Cardinal]).map { cells -> Double in
+                let volume: Double = try Mesh<Position>.sphere(radius: 1, meridians: cells, parallels: cells).volume()
+                return ball - volume
+            }
+            #expect(errors.allSatisfy { $0 > 0 })
+            #expect(zip(errors, errors.dropFirst()).allSatisfy { $1 < $0 / 3 })
+        }
+
+        @Test
+        func `Repeated and flat faces are removed from a torus`() throws {
+            let torus = Mesh<Position>.torus(major: 3 as Double, minor: 1, segments: 8, sides: 6)
+            let first = torus.faces[0].vertices
+            let flat = Polygon(first[0], first[1], first[1])
+            let damaged = try Mesh(vertices: torus.vertices, faces: torus.faces + [flat, torus.faces[3].reversed])
+            #expect(!damaged.isWatertight)
+            #expect(damaged.pruned.deduplicated == torus)
+            #expect(try damaged.pruned(area: 0).deduplicated == torus)
+            #expect(throws: Mesh<Position>.Error.invalidTolerance) { try torus.pruned(area: -1.0) }
+        }
+
+        @Test
+        func `Gaps within the tolerance close and ambiguous gaps are refused`() throws {
+            let sphere = Mesh<Position>.sphere(radius: 1 as Double, meridians: 8, parallels: 4)
+            let loose = Mesh(
+                sphere.faces.indices.map { number in
+                    let shift = Double(number % 3) * 1e-6
+                    return sphere.polygon(at: Index(_unchecked: Ordinal(UInt(number))))
+                        .map { Position(x: $0.x + shift, y: $0.y, z: $0.z) }
+                }
+            )
+            #expect(!loose.isWatertight)
+            let closed = try loose.welded(within: 1e-5)
+            #expect(`Mesh Tests`.soundness(closed))
+            #expect(closed.vertices.count == sphere.vertices.count)
+            #expect(try loose.welded(within: 0).vertices.count > sphere.vertices.count)
+            #expect(throws: Mesh<Position>.Error.ambiguousGap) { try loose.welded(within: 1.5e-6) }
+        }
+
+        @Test
+        func `Coplanar neighbours join back into the faces of a box`() throws {
+            let box = try `Mesh Tests`.cube()
+            let volume: Double = try box.volume()
+            let joined = try box.triangulated.joined(within: 1e-9)
+            #expect(joined.faces.count == 6)
+            #expect(joined.faces.allSatisfy { $0.vertices.count == 4 })
+            #expect(`Mesh Tests`.soundness(joined))
+            let fine = try box.subdivided().subdivided().joined(within: 1e-9)
+            let kept: Double = try fine.volume()
+            #expect(fine.faces.count == 6)
+            #expect(`Mesh Tests`.soundness(fine))
+            #expect(kept == volume)
+        }
+
+        @Test
+        func `Subdivision keeps a surface watertight with its volume`() throws {
+            let box = try `Mesh Tests`.cube()
+            let fine = box.subdivided()
+            let (before, after): (Double, Double) = (try box.volume(), try fine.volume())
+            #expect(fine.faces.count == 24)
+            #expect(fine.vertices.count == 26)
+            #expect(`Mesh Tests`.soundness(fine))
+            #expect(after == before)
+        }
+
+        @Test
+        func `A limit angle keeps the creases of a box or smooths them`() throws {
+            let box = try `Mesh Tests`.cube()
+            let flat = try box.shaded(limit: 0.1) { ($0, $1) }
+            let smooth = try box.shaded(limit: Double.pi) { ($0, $1) }
+            let normals: [Vector<3, Double>] = box.normals(per: .face)
+            #expect(flat.vertices.count == 24)
+            #expect(smooth.vertices.count == 8)
+            #expect(smooth.vertices.map(\.1) == box.normals(per: .vertex))
+            for (face, normal) in zip(flat.faces, normals) {
+                #expect(face.vertices.allSatisfy { (flat.vertices[$0].1 - normal).length < 1e-10 })
+            }
+        }
+    }
+}

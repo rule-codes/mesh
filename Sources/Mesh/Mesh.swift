@@ -180,20 +180,8 @@ extension Mesh {
             var sums = [Vector<3, Scalar>](repeating: Vector(repeating: 0), count: vertices.count)
             for face in faces {
                 let indices = face.vertices
-                let count = indices.count
                 for corner in indices.indices {
-                    let here = vertices[indices[corner]].coordinates
-                    let next = vertices[indices[(corner + 1) % count]].coordinates - here
-                    let previous = vertices[indices[(corner + count - 1) % count]].coordinates - here
-                    let weight = next.dot(next) * previous.dot(previous)
-                    guard weight > 0, weight.isFinite else { continue }
-                    let term = Vector<3, Scalar>(
-                        x: (next.y * previous.z - next.z * previous.y) / weight,
-                        y: (next.z * previous.x - next.x * previous.z) / weight,
-                        z: (next.x * previous.y - next.y * previous.x) / weight
-                    )
-                    guard term.x.isFinite, term.y.isFinite, term.z.isFinite else { continue }
-                    sums[Int(bitPattern: indices[corner])] += term
+                    sums[Int(bitPattern: indices[corner])] += term(of: face, at: corner)
                 }
             }
             return sums.map(Self.unit)
@@ -598,5 +586,399 @@ extension Mesh {
         try self.init(columns: columns, rows: rows) { column, row throws(Failure) in
             try curves[column].value(at: Parameter(Int(bitPattern: row)) / rowCells, interpolating: interpolate)
         }
+    }
+}
+
+extension Mesh {
+
+    @inlinable
+    public var unpaired: [Segment<Index<Vertex>>] {
+        let uses = uses()
+        return faces.flatMap { face in face.edges.filter { uses[Self.key($0)]?.count != 2 } }
+    }
+
+    @inlinable
+    public var isWatertight: Bool { unpaired.isEmpty }
+
+    @inlinable
+    public var disagreeing: [Segment<Index<Vertex>>] {
+        let uses = uses()
+        return faces.enumerated().flatMap { number, face in
+            face.edges.filter { edge in
+                guard let pair = uses[Self.key(edge)], pair.count == 2 else { return false }
+                return pair[0].start == pair[1].start && pair[0].face == number
+            }
+        }
+    }
+
+    @inlinable
+    public func oriented() throws(Error) -> Self {
+        let uses = uses()
+        guard uses.values.allSatisfy({ $0.count <= 2 }) else { throw .branchingEdge }
+        var flipped = [Bool?](repeating: nil, count: faces.count)
+        for seed in faces.indices where flipped[seed] == nil {
+            flipped[seed] = false
+            var pending = [seed]
+            while let face = pending.popLast() {
+                for edge in faces[face].edges {
+                    guard let pair = uses[Self.key(edge)], pair.count == 2 else { continue }
+                    let other = pair[0].face == face ? pair[1] : pair[0]
+                    let same = pair[0].start == pair[1].start
+                    let wanted = (flipped[face] ?? false) != same
+                    if let found = flipped[other.face] {
+                        guard found == wanted else { throw .oneSided }
+                    } else {
+                        flipped[other.face] = wanted
+                        pending.append(other.face)
+                    }
+                }
+            }
+        }
+        return Self(
+            validated: vertices,
+            faces: zip(faces, flipped).map { face, turn in turn == true ? face.reversed : face }
+        )
+    }
+
+    @inlinable
+    public var pruned: Self {
+        Self(validated: vertices, faces: faces.compactMap(Self.proper))
+    }
+
+    @inlinable
+    public var deduplicated: Self {
+        var seen: Set<[Int]> = []
+        return Self(
+            validated: vertices,
+            faces: faces.filter { face in
+                let indices = face.vertices.map { Int(bitPattern: $0) }
+                return seen.insert(Self.canonical(indices)).inserted
+            }
+        )
+    }
+
+    @inlinable
+    internal func uses() -> [Segment<Int>: [(face: Int, start: Int)]] {
+        var uses: [Segment<Int>: [(face: Int, start: Int)]] = [:]
+        for (number, face) in faces.enumerated() {
+            for edge in face.edges {
+                uses[Self.key(edge), default: []].append((number, Int(bitPattern: edge.start)))
+            }
+        }
+        return uses
+    }
+
+    @inlinable
+    internal static func key(_ edge: Segment<Index<Vertex>>) -> Segment<Int> {
+        let (start, end) = (Int(bitPattern: edge.start), Int(bitPattern: edge.end))
+        return Segment(start: Swift.min(start, end), end: Swift.max(start, end))
+    }
+
+    @inlinable
+    internal static func proper(_ face: Polygon<Index<Vertex>>) -> Polygon<Index<Vertex>>? {
+        var corners: [Index<Vertex>] = []
+        corners.reserveCapacity(face.vertices.count)
+        for corner in face.vertices where corners.last != corner { corners.append(corner) }
+        while corners.count > 1, corners.first == corners.last { corners.removeLast() }
+        guard Set(corners.map { Int(bitPattern: $0) }).count >= 3 else { return nil }
+        return Polygon(corners[0], corners[1], corners[2], remaining: Array(corners.dropFirst(3)))
+    }
+
+    @inlinable
+    internal static func canonical(_ face: [Int]) -> [Int] {
+        func rotated(_ indices: [Int]) -> [Int] {
+            let starts = indices.indices.map { Array(indices[$0...] + indices[..<$0]) }
+            return starts.min { $0.lexicographicallyPrecedes($1) } ?? indices
+        }
+        let (forward, backward) = (rotated(face), rotated(face.reversed()))
+        return forward.lexicographicallyPrecedes(backward) ? forward : backward
+    }
+}
+
+extension Mesh {
+
+    @inlinable
+    public func volume<Scalar: BinaryFloatingPoint>() throws(Error) -> Scalar where Vertex == Point<3, Scalar> {
+        guard isWatertight else { throw .notWatertight }
+        guard disagreeing.isEmpty else { throw .windingsDisagree }
+        guard let origin = vertices.first?.coordinates else { return 0 }
+        var six: Scalar = 0
+        for face in faces {
+            let corners = face.vertices.map { vertices[$0].coordinates - origin }
+            for (second, third) in zip(corners.dropFirst(), corners.dropFirst(2)) {
+                six += corners[0].dot(second.cross(third))
+            }
+        }
+        return six / 6
+    }
+
+    @inlinable
+    public func pruned<Scalar: BinaryFloatingPoint>(
+        area limit: Scalar
+    ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+        guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
+        let kept = faces.compactMap(Self.proper).filter { face in
+            let origin = vertices[face.vertices[0]].coordinates
+            let corners = face.vertices.map { vertices[$0].coordinates - origin }
+            let twice = zip(corners.dropFirst(), corners.dropFirst(2)).reduce(Scalar(0)) { sum, pair in
+                sum + pair.0.cross(pair.1).length
+            }
+            return twice / 2 > limit
+        }
+        return Self(validated: vertices, faces: kept)
+    }
+
+    @inlinable
+    public func welded<Scalar: BinaryFloatingPoint>(
+        within limit: Scalar
+    ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+        guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
+        let boundary = outline.flatMap { [Int(bitPattern: $0.start), Int(bitPattern: $0.end)] }
+        let sorted = Set(boundary).sorted { (vertices[$0].x, $0) < (vertices[$1].x, $1) }
+        func near(_ first: Int, _ second: Int) -> Bool {
+            vertices[first].distance(to: vertices[second]) <= limit
+        }
+        var parent = Array(vertices.indices)
+        func root(_ index: Int) -> Int {
+            var index = index
+            while parent[index] != index { index = parent[index] }
+            return index
+        }
+        for (position, first) in sorted.enumerated() {
+            for second in sorted[(position + 1)...] {
+                guard vertices[second].x - vertices[first].x <= limit else { break }
+                guard near(first, second) else { continue }
+                let (a, b) = (root(first), root(second))
+                parent[Swift.max(a, b)] = Swift.min(a, b)
+            }
+        }
+        var clusters: [Int: [Int]] = [:]
+        for index in sorted { clusters[root(index), default: []].append(index) }
+        for members in clusters.values {
+            for (position, first) in members.enumerated() {
+                guard members[(position + 1)...].allSatisfy({ near(first, $0) }) else { throw .ambiguousGap }
+            }
+        }
+        var kept: [Vertex] = []
+        var renamed: [Index<Vertex>] = []
+        kept.reserveCapacity(vertices.count)
+        renamed.reserveCapacity(vertices.count)
+        for index in vertices.indices {
+            let first = root(index)
+            if first == index {
+                renamed.append(Self.index(kept.count))
+                kept.append(vertices[index])
+            } else {
+                renamed.append(renamed[first])
+            }
+        }
+        let moved = faces.map { face in face.map { renamed[$0] } }
+        return Self(validated: kept, faces: moved.compactMap(Self.proper))
+    }
+
+    @inlinable
+    public func joined<Scalar: BinaryFloatingPoint>(
+        within limit: Scalar
+    ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+        guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
+        let uses = uses()
+        let normals = areas().map(Self.unit)
+        var loops: [[Int]?] = faces.map { face in face.vertices.map { Int(bitPattern: $0) } }
+        var members = loops.map { Set($0 ?? []) }
+        var owners: [Segment<Int>: Int] = [:]
+        var users = [Set<Int>](repeating: [], count: vertices.count)
+        for (number, face) in faces.enumerated() {
+            for edge in face.edges {
+                owners[Segment(start: Int(bitPattern: edge.start), end: Int(bitPattern: edge.end))] = number
+            }
+            for corner in face.vertices { users[Int(bitPattern: corner)].insert(number) }
+        }
+        func sides(_ loop: [Int]) -> [Segment<Int>] {
+            zip(loop, loop.dropFirst() + loop.prefix(1)).map { Segment(start: $0, end: $1) }
+        }
+        func merged(_ into: Int, _ from: Int) -> [Int]? {
+            guard let first = loops[into], let second = loops[from],
+                normals[into].dot(normals[from]) > 0
+            else { return nil }
+            let origin = vertices[first[0]].coordinates
+            let flat = members[from].allSatisfy {
+                abs((vertices[$0].coordinates - origin).dot(normals[into])) <= limit
+            }
+            guard flat else { return nil }
+            let (ours, theirs) = (sides(first), sides(second))
+            let reversed = Set(theirs.map { Segment(start: $0.end, end: $0.start) })
+            let shared = Set(ours).intersection(reversed)
+            let rest =
+                ours.filter { !shared.contains($0) }
+                + theirs.filter { !shared.contains(Segment(start: $0.end, end: $0.start)) }
+            var next: [Int: Int] = [:]
+            for side in rest {
+                guard next.updateValue(side.end, forKey: side.start) == nil else { return nil }
+            }
+            guard let start = rest.first?.start else { return nil }
+            var loop = [start]
+            var here = start
+            while let after = next[here], after != start, loop.count < rest.count {
+                loop.append(after)
+                here = after
+            }
+            guard loop.count == rest.count, loop.count >= 3, next[here] == start else { return nil }
+            let removed = Set(first + second).subtracting(loop)
+            guard removed.allSatisfy({ users[$0].isSubset(of: [into, from]) }) else { return nil }
+            for corner in loop.indices {
+                let a = vertices[loop[corner]].coordinates
+                let b = vertices[loop[(corner + 1) % loop.count]].coordinates
+                let c = vertices[loop[(corner + 2) % loop.count]].coordinates
+                let along = b - a
+                guard along.cross(c - b).dot(normals[into]) >= -limit * along.length else { return nil }
+            }
+            return loop
+        }
+        var changed = true
+        while changed {
+            changed = false
+            for into in faces.indices {
+                var grew = true
+                while grew, let loop = loops[into] {
+                    grew = false
+                    for side in sides(loop) {
+                        let key = Segment(start: Swift.min(side.start, side.end), end: Swift.max(side.start, side.end))
+                        guard uses[key]?.count == 2,
+                            let from = owners[Segment(start: side.end, end: side.start)], from != into,
+                            let union = merged(into, from), let gone = loops[from]
+                        else { continue }
+                        for old in sides(loop) + sides(gone) { owners[old] = nil }
+                        for new in sides(union) { owners[new] = into }
+                        for corner in loop + gone { users[corner].subtract([into, from]) }
+                        for corner in union { users[corner].insert(into) }
+                        loops[into] = union
+                        loops[from] = nil
+                        members[into].formUnion(members[from])
+                        (grew, changed) = (true, true)
+                        break
+                    }
+                }
+            }
+        }
+        let polygons = loops.compactMap { loop in
+            loop.map { corners in
+                Polygon(
+                    Self.index(corners[0]),
+                    Self.index(corners[1]),
+                    Self.index(corners[2]),
+                    remaining: corners.dropFirst(3).map(Self.index)
+                )
+            }
+        }
+        return Self(validated: vertices, faces: polygons)
+    }
+
+    @inlinable
+    public func subdivided<Scalar: BinaryFloatingPoint>() -> Self where Vertex == Point<3, Scalar> {
+        var result = vertices
+        var middles: [Segment<Int>: Index<Vertex>] = [:]
+        var quads: [Polygon<Index<Vertex>>] = []
+        quads.reserveCapacity(faces.reduce(0) { $0 + $1.vertices.count })
+        for face in faces {
+            var sum = Vector<3, Scalar>(repeating: 0)
+            for corner in face.vertices { sum += vertices[corner].coordinates }
+            let middle = face.edges.map { edge in
+                let key = Self.key(edge)
+                if let found = middles[key] { return found }
+                let found = Self.index(result.count)
+                let both = vertices[key.start].coordinates + vertices[key.end].coordinates
+                result.append(Point(coordinates: both.scaled(by: 1 / 2)))
+                middles[key] = found
+                return found
+            }
+            let centre = Self.index(result.count)
+            result.append(Point(coordinates: sum.scaled(by: 1 / Scalar(face.vertices.count))))
+            let count = face.vertices.count
+            for corner in 0..<count {
+                quads.append(
+                    Polygon(face.vertices[corner], middle[corner], centre, middle[(corner + count - 1) % count])
+                )
+            }
+        }
+        return Self(validated: result, faces: quads)
+    }
+
+    @inlinable
+    public func shaded<Scalar: BinaryFloatingPoint & Trigonometry.Circular, Result>(
+        limit: Scalar,
+        vertex: (Vertex, Vector<3, Scalar>) -> Result
+    ) throws(Error) -> Mesh<Result> where Vertex == Point<3, Scalar> {
+        guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
+        guard disagreeing.isEmpty else { throw .windingsDisagree }
+        let normals = areas().map(Self.unit)
+        let least = limit >= Scalar.pi ? -2 : Scalar.cos(limit) - 8 * Scalar.ulpOfOne
+        var around = [[(face: Int, corner: Int)]](repeating: [], count: vertices.count)
+        for (number, face) in faces.enumerated() {
+            for (corner, index) in face.vertices.enumerated() {
+                around[Int(bitPattern: index)].append((number, corner))
+            }
+        }
+        var made: [Result] = []
+        made.reserveCapacity(vertices.count)
+        var renamed = faces.map { face in face.vertices.map { Int(bitPattern: $0) } }
+        for (number, here) in around.enumerated() {
+            guard !here.isEmpty else {
+                made.append(vertex(vertices[number], Vector(repeating: 0)))
+                continue
+            }
+            var group = Array(here.indices)
+            var across: [Int: [Int]] = [:]
+            for (position, use) in here.enumerated() {
+                let corners = faces[use.face].vertices
+                let count = corners.count
+                for step in [1, count - 1] {
+                    let other = Int(bitPattern: corners[(use.corner + step) % count])
+                    for earlier in across[other, default: []]
+                    where normals[here[earlier].face].dot(normals[use.face]) >= least {
+                        let (from, to) = (group[earlier], group[position])
+                        group = group.map { $0 == to ? from : $0 }
+                    }
+                    across[other, default: []].append(position)
+                }
+            }
+            var named: [Int: Int] = [:]
+            var sums: [Vector<3, Scalar>] = []
+            for (position, use) in here.enumerated() {
+                let slot = named[group[position], default: sums.count]
+                if slot == sums.count {
+                    named[group[position]] = slot
+                    sums.append(Vector(repeating: 0))
+                }
+                sums[slot] += term(of: faces[use.face], at: use.corner)
+                renamed[use.face][use.corner] = made.count + slot
+            }
+            made.append(contentsOf: sums.map { vertex(vertices[number], Self.unit($0)) })
+        }
+        let polygons = renamed.map { corners in
+            Polygon(
+                Mesh<Result>.index(corners[0]),
+                Mesh<Result>.index(corners[1]),
+                Mesh<Result>.index(corners[2]),
+                remaining: corners.dropFirst(3).map(Mesh<Result>.index)
+            )
+        }
+        return Mesh<Result>(validated: made, faces: polygons)
+    }
+
+    @inlinable
+    internal func term<Scalar: BinaryFloatingPoint>(
+        of face: Polygon<Index<Vertex>>,
+        at corner: Int
+    ) -> Vector<3, Scalar> where Vertex == Point<3, Scalar> {
+        let indices = face.vertices
+        let count = indices.count
+        let here = vertices[indices[corner]].coordinates
+        let next = vertices[indices[(corner + 1) % count]].coordinates - here
+        let previous = vertices[indices[(corner + count - 1) % count]].coordinates - here
+        let weight = next.dot(next) * previous.dot(previous)
+        guard weight > 0, weight.isFinite else { return Vector(repeating: 0) }
+        let term = next.cross(previous).map { $0 / weight }
+        guard term.x.isFinite, term.y.isFinite, term.z.isFinite else { return Vector(repeating: 0) }
+        return term
     }
 }
