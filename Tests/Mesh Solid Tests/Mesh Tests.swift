@@ -2,6 +2,7 @@
     import Mesh_Solid
     import Point
     import Testing
+    import Vector
 
     @Suite struct `Mesh Tests` {
         typealias Space = Point<3, Double>
@@ -233,6 +234,129 @@
             #expect(throws: Mesh<Space>.Error.nonfinite) { try endless.union(box) }
             let plane = try Plane(point: Point(x: 0.5, y: 0, z: 0), normal: Vector(x: 1, y: 0, z: 0))
             #expect(throws: Mesh<Space>.Error.notWatertight) { try open.cut(by: plane) }
+        }
+    }
+
+    extension `Mesh Tests` {
+        static func square(_ x: Double, _ y: Double, _ side: Double, z: Double = 0, isSheet: Bool = true) throws -> Mesh<Space> {
+            let surface = Mesh<Space>([
+                Polygon(
+                    Point(x: x, y: y, z: z),
+                    Point(x: x + side, y: y, z: z),
+                    Point(x: x + side, y: y + side, z: z),
+                    Point(x: x, y: y + side, z: z)
+                )
+            ])
+            return isSheet ? try Mesh(vertices: surface.vertices, faces: surface.faces + surface.faces.map(\.reversed)) : surface
+        }
+
+        static func areas(_ mesh: Mesh<Space>) -> (up: Double, down: Double) {
+            let areas: [Vector<3, Double>] = mesh.areas()
+            return (areas.reduce(0) { $0 + max($1.z, 0) }, areas.reduce(0) { $0 + max(-$1.z, 0) })
+        }
+
+        static func covers(_ mesh: Mesh<Space>, _ up: Double, _ down: Double) -> Bool {
+            let areas = areas(mesh)
+            return abs(areas.up - up) < 1e-9 && abs(areas.down - down) < 1e-9
+        }
+    }
+
+    extension `Mesh Tests` {
+        @Test(
+            arguments: [(.union, 7), (.difference, 3), (.intersection, 1), (.symmetricDifference, 6)]
+                as [(Mesh<Space>.Operation, Double)]
+        )
+        func `two sheets in one plane are combined as areas on both sides`(
+            operation: Mesh<Space>.Operation,
+            area: Double
+        ) throws {
+            let result = try Self.square(0, 0, 2).combined(with: Self.square(1, 1, 2), by: operation)
+            #expect(Self.covers(result, area, area))
+        }
+
+        @Test
+        func `two sheets in two planes keep both areas in a union and share none`() throws {
+            let (one, other) = (try Self.square(0, 0, 1), try Self.square(0, 0, 1, z: 1))
+            #expect(Self.covers(try one.union(other), 2, 2))
+            #expect(try one.intersection(other).faces.isEmpty)
+            #expect(Self.covers(try one.union(.empty), 1, 1))
+        }
+
+        @Test
+        func `a sheet is divided by a solid into the part inside and the part outside`() throws {
+            let parts = try Self.square(0, 0, 2, z: 0.5).divided(by: Self.cube(0, 0, 0))
+            #expect(Self.covers(parts.inside, 1, 1))
+            #expect(Self.covers(parts.outside, 3, 3))
+        }
+
+        @Test
+        func `an open surface is divided by a solid without a cap`() throws {
+            let parts = try Self.square(-0.5, -0.5, 1, z: 0.5, isSheet: false).divided(by: Self.cube(0, 0, 0))
+            #expect(Self.covers(parts.inside, 0.25, 0))
+            #expect(Self.covers(parts.outside, 0.75, 0))
+            #expect((parts.inside.vertices + parts.outside.vertices).allSatisfy { $0.z == 0.5 })
+        }
+
+        @Test
+        func `a face that lies on the surface of the solid belongs to the inside`() throws {
+            for height in [0.0, 1.0] {
+                let parts = try Self.square(0, 0, 2, z: height, isSheet: false).divided(by: Self.cube(0, 0, 0))
+                #expect(Self.covers(parts.inside, 1, 0))
+                #expect(Self.covers(parts.outside, 3, 0))
+            }
+        }
+
+        @Test
+        func `the caller blends the values of a divided surface`() throws {
+            let surface = try Self.square(0, 0, 2, z: 0.5, isSheet: false).map { (place: $0, shade: 10 * $0.x + $0.y) }
+            let solid = Self.cube(0, 0, 0).map { (place: $0, shade: 0.0) }
+            let parts = try surface.divided(by: solid, position: \.place) { blend in
+                (place: blend.position, shade: zip(blend.corners, blend.weights).reduce(0) { $0 + $1.0.shade * $1.1 })
+            }
+            for vertex in parts.inside.vertices + parts.outside.vertices {
+                #expect(abs(vertex.shade - 10 * vertex.place.x - vertex.place.y) < 1e-9)
+            }
+        }
+
+        @Test(arguments: Mesh<Space>.Operation.allCases)
+        func `a solid and a sheet are refused rather than losing the area of the sheet`(
+            operation: Mesh<Space>.Operation
+        ) throws {
+            let sheet = try Self.square(0, 0, 2, z: 0.5)
+            #expect(throws: Mesh<Space>.Error.withoutVolume) { try Self.cube(0, 0, 0).combined(with: sheet, by: operation) }
+            #expect(throws: Mesh<Space>.Error.withoutVolume) { try sheet.combined(with: Self.cube(0, 0, 0), by: operation) }
+        }
+
+        @Test
+        func `a sheet is no solid to divide a surface by`() throws {
+            let sheet = try Self.square(0, 0, 2)
+            #expect(throws: Mesh<Space>.Error.withoutVolume) { try Self.cube(0, 0, 0).divided(by: sheet) }
+        }
+
+        @Test
+        func `a cut leaves the area of a sheet on the two sides of the plane`() throws {
+            let plane = try Plane(point: Point(x: 0.5, y: 0, z: 0), normal: Vector(x: 1, y: 0, z: 0))
+            let parts = try Self.square(0, 0, 2).cut(by: plane)
+            #expect(Self.covers(parts.front, 3, 3))
+            #expect(Self.covers(parts.behind, 1, 1))
+            let missed = try Self.square(1, 0, 2).cut(by: plane)
+            #expect(Self.covers(missed.front, 4, 4) && missed.behind.faces.isEmpty)
+        }
+
+        @Test
+        func `a surface closed up to rounding is a solid once welded within a tolerance`() throws {
+            let cube = Self.cube(0, 0, 0)
+            let rounded = Mesh<Space>(
+                cube.faces.enumerated().map { number, face in
+                    face.map { index in
+                        let corner = cube.vertices[index]
+                        return Point(x: corner.x + Double(number) * 1e-12, y: corner.y, z: corner.z)
+                    }
+                }
+            )
+            #expect(throws: Mesh<Space>.Error.notWatertight) { try rounded.union(.empty) }
+            let union = try rounded.welded(within: 1e-9).union(.empty)
+            #expect(abs(try union.volume() - 1) < 1e-9)
         }
     }
 #endif

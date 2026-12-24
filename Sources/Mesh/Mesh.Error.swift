@@ -8,6 +8,7 @@ extension Mesh {
         case notQuadrilateral
         case notHexahedron
         case notWatertight
+        case withoutVolume
         case windingsDisagree
         case branchingEdge
         case oneSided

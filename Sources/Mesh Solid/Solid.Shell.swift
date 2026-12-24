@@ -16,6 +16,30 @@
             let isForward: Bool
         }
 
+        init(
+            _ cells: [Solid.Cell],
+            of arrangement: Solid.Arrangement,
+            solids: [Int],
+            isKept: (Solid.Cell) -> Bool
+        ) {
+            let facets = arrangement.facets
+            pieces.reserveCapacity(2 * cells.count)
+            for cell in cells where isKept(cell) {
+                for isUp in [true, false] {
+                    let side = cell.covers.filter { facets[$0].isUp == isUp && solids.contains(facets[$0].solid) }
+                    guard let cover = side.min(by: { (facets[$0].solid, $0) < (facets[$1].solid, $1) }) else { continue }
+                    var piece = Piece(
+                        ring: isUp ? cell.ring : SIMD3(cell.ring.x, cell.ring.z, cell.ring.y),
+                        cover: cover,
+                        isReversed: false
+                    )
+                    piece.corners = [piece.ring.x, piece.ring.y, piece.ring.z]
+                    for corner in piece.corners { positions[corner] = arrangement.sites[corner].point }
+                    pieces.append(piece)
+                }
+            }
+        }
+
         init<Failure: Swift::Error>(
             _ cells: [Solid.Cell],
             of arrangement: Solid.Arrangement,

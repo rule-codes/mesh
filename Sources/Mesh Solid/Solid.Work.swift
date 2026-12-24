@@ -24,6 +24,7 @@
         init(
             _ meshes: [Mesh<Vertex>],
             room: Int = 0,
+            isFirstSurface: Bool = false,
             position: (Vertex) -> Point<3, Scalar>
         ) throws(Mesh<Vertex>.Error) {
             let points = meshes.map { $0.vertices.map(position) }
@@ -50,11 +51,16 @@
                     )
                 }
                 offset += mesh.vertices.count
-                try add(mesh, at: sites, solid: solid)
+                try add(mesh, at: sites, solid: solid, isSurface: isFirstSurface && solid == 0)
             }
         }
 
-        private mutating func add(_ mesh: Mesh<Vertex>, at sites: [Int], solid: Int) throws(Mesh<Vertex>.Error) {
+        private mutating func add(
+            _ mesh: Mesh<Vertex>,
+            at sites: [Int],
+            solid: Int,
+            isSurface: Bool
+        ) throws(Mesh<Vertex>.Error) {
             var balance: [Solid.Edge: (uses: Int, sum: Int)] = [:]
             var volume = 0.0
             for face in mesh.faces {
@@ -74,6 +80,7 @@
                     volume += a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)
                 }
             }
+            guard !isSurface else { return }
             guard balance.values.allSatisfy({ $0.uses.isMultiple(of: 2) }) else { throw .notWatertight }
             guard balance.values.allSatisfy({ $0.sum == 0 }) else { throw .windingsDisagree }
             guard volume > -Solid.slack * Double(mesh.faces.count + 1) else { throw .insideOut }
@@ -183,6 +190,44 @@
             let cells = try arrangement.cells(check)
             return try arrangement.wound(cells, check)
         }
+
+        func hasVolume(_ solid: Int, _ cells: [Solid.Cell]) -> Bool {
+            cells.contains { $0.change[solid] != 0 }
+        }
+
+        private func hasArea(_ solid: Int) -> Bool {
+            arrangement.facets.contains { $0.solid == solid }
+        }
+
+        func combination(
+            _ operation: Mesh<Vertex>.Operation,
+            _ cells: [Solid.Cell],
+            check: () throws(Mesh<Vertex>.Error) -> Void
+        ) throws(Mesh<Vertex>.Error) -> Solid.Shell {
+            let volumes = (hasVolume(0, cells), hasVolume(1, cells))
+            if !volumes.0, !volumes.1 {
+                return Solid.Shell(cells, of: arrangement, solids: [0, 1]) { cell in
+                    operation.keeps(isCovered(cell, by: 0), isCovered(cell, by: 1))
+                }
+            }
+            guard volumes.0 || !hasArea(0), volumes.1 || !hasArea(1) else { throw .withoutVolume }
+            return try shell(operation.keeps, cells, check: check)
+        }
+
+        private func isCovered(_ cell: Solid.Cell, by solid: Int) -> Bool {
+            cell.covers.contains { arrangement.facets[$0].solid == solid }
+        }
+
+        func division(
+            _ cells: [Solid.Cell]
+        ) throws(Mesh<Vertex>.Error) -> (inside: Solid.Shell, outside: Solid.Shell) {
+            guard hasVolume(1, cells) || !hasArea(1) else { throw .withoutVolume }
+            func isInside(_ cell: Solid.Cell) -> Bool { cell.above.y > 0 || cell.below.y > 0 }
+            return (
+                Solid.Shell(cells, of: arrangement, solids: [0]) { isInside($0) },
+                Solid.Shell(cells, of: arrangement, solids: [0]) { !isInside($0) }
+            )
+        }
     }
 
     extension Solid.Work where Scalar: FloatingPoint {
@@ -203,6 +248,14 @@
             let (hasFront, hasBehind) = (sides.contains(1), sides.contains(-1))
             if hasFront, hasBehind { addHalf(behind: foot, facing: normal) }
             let cells = try cells(check)
+            if hasArea(0), !hasVolume(0, cells) {
+                guard hasFront, hasBehind else {
+                    let all = Solid.Shell(cells, of: arrangement, solids: [0]) { _ in true }
+                    return hasFront ? (all, Solid.Shell()) : (Solid.Shell(), all)
+                }
+                let (inside, outside) = try division(cells)
+                return (outside, inside)
+            }
             guard hasFront, hasBehind else {
                 return (
                     try shell({ first, _ in first && hasFront }, cells, check: check),

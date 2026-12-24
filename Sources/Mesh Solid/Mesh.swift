@@ -34,7 +34,7 @@
             try check()
             var work = try Solid.Work<Vertex, Scalar>([self, other]) { $0 }
             let cells = try work.cells(check)
-            return work.mesh(try work.shell(operation.keeps, cells, check: check))
+            return work.mesh(try work.combination(operation, cells, check: check))
         }
 
         public func combined<Scalar: BinaryFloatingPoint, Result>(
@@ -48,7 +48,35 @@
             try check()
             var work = try Solid.Work<Vertex, Scalar>([self, other], position: position)
             let cells = try work.cells(check)
-            return work.mesh(try work.shell(operation.keeps, cells, check: check), blending: vertex)
+            return work.mesh(try work.combination(operation, cells, check: check), blending: vertex)
+        }
+    }
+
+    extension Mesh {
+        public func divided<Scalar: BinaryFloatingPoint>(
+            by solid: Self,
+            isCancelled: () -> Bool = { false }
+        ) throws(Error) -> (inside: Self, outside: Self) where Vertex == Point<3, Scalar> {
+            func check() throws(Error) { if isCancelled() { throw .cancelled } }
+            try check()
+            var work = try Solid.Work<Vertex, Scalar>([self, solid], isFirstSurface: true) { $0 }
+            let cells = try work.cells(check)
+            let (inside, outside) = try work.division(cells)
+            return (work.mesh(inside), work.mesh(outside))
+        }
+
+        public func divided<Scalar: BinaryFloatingPoint, Result>(
+            by solid: Self,
+            position: (Vertex) -> Point<3, Scalar>,
+            vertex: (Blend<Scalar>) -> Result,
+            isCancelled: () -> Bool = { false }
+        ) throws(Error) -> (inside: Mesh<Result>, outside: Mesh<Result>) {
+            func check() throws(Error) { if isCancelled() { throw .cancelled } }
+            try check()
+            var work = try Solid.Work<Vertex, Scalar>([self, solid], isFirstSurface: true, position: position)
+            let cells = try work.cells(check)
+            let (inside, outside) = try work.division(cells)
+            return (work.mesh(inside, blending: vertex), work.mesh(outside, blending: vertex))
         }
     }
 
