@@ -10,10 +10,16 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 - `.package(url: "https://github.com/rule-codes/mesh", branch: "main")`
 - `.product(name: "Mesh", package: "mesh")`
+- `.product(name: "Mesh Solid", package: "mesh")`, which needs `traits: ["Solid"]` on the `.package` line
 
 ## Products
 
 - `Mesh` (library)
+- `Mesh Solid` (library)
+
+## Traits
+
+- `Solid`
 
 ## Platforms
 
@@ -37,3 +43,9 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `Mesh.Span` (enum)
 - `Mesh.Volume` (struct)
 - `Mesh.Volume.Cell` (struct)
+
+### Mesh_Solid
+
+- `Mesh.Blend` (struct)
+- `Mesh.Blend.Surface` (enum)
+- `Mesh.Operation` (enum)
