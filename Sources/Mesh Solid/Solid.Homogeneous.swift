@@ -3,7 +3,7 @@
     import Rational
 
     extension Solid {
-        struct Homogeneous: Hashable {
+        struct Homogeneous {
             var x: Integer
             var y: Integer
             var z: Integer
@@ -28,16 +28,21 @@
             return Solid.Triple(x: ratio(x), y: ratio(y), z: ratio(z))
         }
 
-        var reduced: Self {
+        var halved: Self {
             var point = w.isNegative ? Self(x: -x, y: -y, z: -z, w: -w) : self
-            var common = point.w
-            for part in [point.x, point.y, point.z] where common != .one { common = Integer.gcd(common, part) }
-            guard common != .one else { return point }
-            point.x = Solid.exact(point.x, over: common)
-            point.y = Solid.exact(point.y, over: common)
-            point.z = Solid.exact(point.z, over: common)
-            point.w = Solid.exact(point.w, over: common)
+            guard !point.w.isOdd, !point.x.isOdd, !point.y.isOdd, !point.z.isOdd else { return point }
+            var twos = point.w.magnitude.zeros.trailing
+            for part in [point.x, point.y, point.z] where !part.isZero { twos = min(twos, part.magnitude.zeros.trailing) }
+            point.x >>= twos
+            point.y >>= twos
+            point.z >>= twos
+            point.w >>= twos
             return point
+        }
+
+        func isSamePoint(as other: Self) -> Bool {
+            if w == other.w { return x == other.x && y == other.y && z == other.z }
+            return x * other.w == other.x * w && y * other.w == other.y * w && z * other.w == other.z * w
         }
 
         func way(from origin: Self) -> Solid.Whole {

@@ -10,8 +10,10 @@
             let nearOffset: Double
             let axis: Int
             let up: Int
+            let number: Int
 
-            init(_ key: Key, scale: Int) {
+            init(_ key: Key, number: Int, scale: Int) {
+                self.number = number
                 normal = key.normal
                 offset = key.offset
                 let parts = [key.normal.x, key.normal.y, key.normal.z]
@@ -34,13 +36,22 @@
         var u: Int { (axis + 1) % 3 }
         var v: Int { (axis + 2) % 3 }
 
-        func height(_ site: Solid.Site) -> Integer {
-            normal.x * site.point.x + normal.y * site.point.y + normal.z * site.point.z - offset * site.point.w
+        func height(_ site: Solid.Site) -> Integer { rise(of: site.point).value }
+
+        private func rise(of point: Solid.Homogeneous) -> Integer.Sum {
+            var sum = Integer.Sum()
+            sum.add(normal.x, point.x)
+            sum.add(normal.y, point.y)
+            sum.add(normal.z, point.z)
+            sum.subtract(offset, point.w)
+            return sum
         }
 
         func side(_ site: Solid.Site) -> Int {
             let product = nearNormal * site.near
-            return Solid.direction(product.x + product.y + product.z - nearOffset) { height(site).direction }
+            return Solid.direction(product.x + product.y + product.z - nearOffset) {
+                site.incidences.contains(Solid.Incidences.plane(number)) ? 0 : rise(of: site.point).sign
+            }
         }
 
         func turn(_ a: Solid.Triple, _ b: Solid.Triple, _ c: Solid.Triple) -> Rational {
@@ -51,15 +62,25 @@
         func turn(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Int {
             let along = b.near - a.near
             let across = c.near - a.near
-            return Solid.direction(Double(up) * (along[u] * across[v] - along[v] * across[u])) { wholeTurn(a, b, c).direction }
+            return Solid.direction(Double(up) * (along[u] * across[v] - along[v] * across[u])) {
+                a.incidences.areCollinear(with: b.incidences, and: c.incidences, in: number) ? 0 : turning(a, b, c).sign
+            }
         }
 
-        func wholeTurn(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Integer {
-            func minor(_ one: Solid.Site, _ other: Solid.Site) -> Integer {
-                one.point[u] * other.point[v] - one.point[v] * other.point[u]
+        func wholeTurn(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Integer { turning(a, b, c).value }
+
+        private func turning(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Integer.Sum {
+            var sum = Integer.Sum()
+            func add(_ weight: Integer, _ one: Solid.Site, _ other: Solid.Site) {
+                var minor = Integer.Sum()
+                minor.add(one.point[u], other.point[v])
+                minor.subtract(one.point[v], other.point[u])
+                if up > 0 { sum.add(weight, minor.value) } else { sum.subtract(weight, minor.value) }
             }
-            let value = a.point.w * minor(b, c) + b.point.w * minor(c, a) + c.point.w * minor(a, b)
-            return up > 0 ? value : -value
+            add(a.point.w, b, c)
+            add(b.point.w, c, a)
+            add(c.point.w, a, b)
+            return sum
         }
 
         func precedes(_ a: Solid.Site, _ b: Solid.Site) -> Bool {

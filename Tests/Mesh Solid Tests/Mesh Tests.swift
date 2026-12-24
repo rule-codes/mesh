@@ -358,5 +358,22 @@
             let union = try rounded.welded(within: 1e-9).union(.empty)
             #expect(abs(try union.volume() - 1) < 1e-9)
         }
+
+        @Test
+        func `solids that share slanted planes and edges exactly, where a point lies on the edge it was made from, add up`() throws {
+            func tilted(_ mesh: Mesh<Space>) -> Mesh<Space> {
+                mesh.map { Space(x: $0.x + 2 * $0.y + 2 * $0.z, y: 2 * $0.x + $0.y - 2 * $0.z, z: 2 * $0.y - 2 * $0.x - $0.z) }
+            }
+            let one = tilted(Self.box(0, 0, 0, 4, 4, 4))
+            for (other, shared, apart) in [
+                (Self.box(2, 1, 0, 4, 2, 4), 16.0, 16.0), (Self.box(4, 1, 1, 2, 2, 2), 0, 8), (Self.box(1, 1, 1, 3, 2, 3), 18, 0),
+            ] {
+                let volumes = try Self.volumes(one, tilted(other))
+                #expect(abs(volumes.union - 27 * (64 + apart)) < 1e-9)
+                #expect(abs(volumes.intersection - 27 * shared) < 1e-9)
+                #expect(abs(volumes.difference - 27 * (64 - shared)) < 1e-9)
+                #expect(try one.union(tilted(other)).isWatertight)
+            }
+        }
     }
 #endif

@@ -9,9 +9,10 @@
             private(set) var sites: [Site] = []
             private(set) var flats: [Flat] = []
             private(set) var facets: [Facet] = []
-            private var numbers: [Homogeneous: Int] = [:]
+            private var numbers: [Place: Int] = [:]
             private var planes: [Flat.Key: Int] = [:]
             private var meetings: [Meeting: Int] = [:]
+            private var lines: [Solid.Edge: Int] = [:]
             private var sheets: [Sheet] = []
 
             init(scale: Int) { self.scale = scale }
@@ -19,6 +20,7 @@
     }
 
     extension Solid.Arrangement {
+
         private struct Meeting: Hashable {
             let edge: Solid.Edge
             let flat: Int
@@ -30,12 +32,21 @@
             var facets: [Int] = []
         }
 
-        mutating func site(_ point: Solid.Homogeneous) -> Int {
-            if let number = numbers[point] { return number }
+        mutating func site(_ point: Solid.Homogeneous, on incidences: Solid.Incidences = .init()) -> Int {
+            let site = Solid.Site(point, scale: scale, incidences: incidences)
+            let place = Place(near: site.near, point: point)
+            if let number = numbers[place] {
+                sites[number].incidences.formUnion(incidences)
+                return number
+            }
             let number = sites.count
-            numbers[point] = number
-            sites.append(Solid.Site(point, scale: scale))
+            numbers[place] = number
+            sites.append(site)
             return number
+        }
+
+        private func incidences(ofLine start: Int, _ end: Int) -> Solid.Incidences {
+            sites[start].incidences.intersection(sites[end].incidences)
         }
 
         @discardableResult
@@ -47,12 +58,20 @@
             let flat = planes[key] ?? flats.count
             if flat == flats.count {
                 planes[key] = flat
-                flats.append(Solid.Flat(key, scale: scale))
+                flats.append(Solid.Flat(key, number: flat, scale: scale))
                 sheets.append(Sheet())
             }
             let ring = isUp ? corners : SIMD3(corners.x, corners.z, corners.y)
             sheets[flat].facets.append(facets.count)
-            for edge in Solid.edges(ring) { sheets[flat].segments.insert(edge.undirected) }
+            for edge in Solid.edges(ring) {
+                sheets[flat].segments.insert(edge.undirected)
+                let line = lines[edge.undirected] ?? lines.count
+                lines[edge.undirected] = line
+                for end in [edge.start, edge.end] {
+                    sites[end].incidences.insert(Solid.Incidences.plane(flat))
+                    sites[end].incidences.insert(Solid.Incidences.line(line))
+                }
+            }
             facets.append(Solid.Facet(ring: ring, corners: corners, flat: flat, isUp: isUp, solid: solid))
             return true
         }
@@ -69,7 +88,9 @@
             if let number = meetings[meeting] { return number }
             let (start, end) = (sites[meeting.edge.start], sites[meeting.edge.end])
             let heights = (flats[flat].height(start), flats[flat].height(end))
-            let number = site(start.meeting(end, heights: heights))
+            var known = incidences(ofLine: meeting.edge.start, meeting.edge.end)
+            known.insert(Solid.Incidences.plane(flat))
+            let number = site(start.meeting(end, heights: heights), on: known)
             meetings[meeting] = number
             return number
         }
@@ -186,7 +207,9 @@
             let (a, b, c, d) = (sites[one.start], sites[one.end], sites[other.start], sites[other.end])
             let sides = (flat.turn(a, b, c), flat.turn(a, b, d), flat.turn(c, d, a), flat.turn(c, d, b))
             if sides.0 * sides.1 < 0, sides.2 * sides.3 < 0 {
-                let point = site(a.meeting(b, heights: (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b))))
+                var known = incidences(ofLine: one.start, one.end)
+                known.formUnion(incidences(ofLine: other.start, other.end))
+                let point = site(a.meeting(b, heights: (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b))), on: known)
                 return ([point], [point])
             }
             var first: [Int] = []

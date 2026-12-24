@@ -3,12 +3,14 @@
     import Rational
 
     extension Solid {
-        struct Site {
+        final class Site {
             let point: Homogeneous
             let near: SIMD3<Double>
+            var incidences: Solid.Incidences
 
-            init(_ point: Homogeneous, scale: Int) {
+            init(_ point: Homogeneous, scale: Int, incidences: Solid.Incidences = .init()) {
                 self.point = point
+                self.incidences = incidences
                 func near(_ numerator: Integer) -> Double {
                     let (significand, exponent) = Rational.approximation(of: numerator, over: point.w, scaled: Double.self)
                     return Double(sign: .plus, exponent: exponent - scale, significand: significand)
@@ -21,14 +23,20 @@
     extension Solid.Site {
         var exact: Solid.Triple { point.triple }
 
-        func meeting(_ other: Self, heights: (start: Integer, end: Integer)) -> Solid.Homogeneous {
+        func meeting(_ other: Solid.Site, heights: (start: Integer, end: Integer)) -> Solid.Homogeneous {
             let (one, two) = (point, other.point)
+            func between(_ first: Integer, _ second: Integer) -> Integer {
+                var sum = Integer.Sum()
+                sum.add(first, heights.end)
+                sum.subtract(second, heights.start)
+                return sum.value
+            }
             return Solid.Homogeneous(
-                x: one.x * heights.end - two.x * heights.start,
-                y: one.y * heights.end - two.y * heights.start,
-                z: one.z * heights.end - two.z * heights.start,
-                w: one.w * heights.end - two.w * heights.start
-            ).reduced
+                x: between(one.x, two.x),
+                y: between(one.y, two.y),
+                z: between(one.z, two.z),
+                w: between(one.w, two.w)
+            ).halved
         }
     }
 #endif
