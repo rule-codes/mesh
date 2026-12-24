@@ -47,7 +47,7 @@
             }
             var pairs: [(Use, Use)] = []
             pairs.reserveCapacity(uses.count)
-            for edge in uses.keys.sorted(by: { ($0.start, $0.end) < ($1.start, $1.end) }) {
+            for edge in uses.keys.sorted() {
                 let around = ordered(uses[edge] ?? [], around: edge, sites)
                 for (place, use) in around.enumerated() where use.isForward {
                     pairs.append((use, around[(place + around.count - 1) % around.count]))

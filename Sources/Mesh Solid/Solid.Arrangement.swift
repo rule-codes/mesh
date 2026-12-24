@@ -67,9 +67,9 @@
         private mutating func meet(_ a: Int, _ b: Int, _ flat: Int) -> Int {
             let meeting = Meeting(edge: Solid.Edge(a, b).undirected, flat: flat)
             if let number = meetings[meeting] { return number }
-            let (start, end) = (sites[meeting.edge.start].exact, sites[meeting.edge.end].exact)
-            let (low, high) = (flats[flat].height(start), flats[flat].height(end))
-            let number = site(start.between(end, at: low.over(low - high)))
+            let (start, end) = (sites[meeting.edge.start], sites[meeting.edge.end])
+            let heights = (flats[flat].height(start), flats[flat].height(end))
+            let number = site(start.meeting(end, heights: heights))
             meetings[meeting] = number
             return number
         }
@@ -145,7 +145,7 @@
 
         private mutating func divided(_ sheet: Sheet, on flat: Solid.Flat) -> Set<Solid.Edge> {
             let segments = sheet.segments.map { flat.precedes(sites[$0.start], sites[$0.end]) ? $0 : $0.reversed }
-                .sorted { sites[$0.start].near[flat.u] < sites[$1.start].near[flat.u] }
+                .sorted { (sites[$0.start].near[flat.u], $0) < (sites[$1.start].near[flat.u], $1) }
             let boxes = segments.map { box($0.start, $0.end) }
             var cuts = segments.map { Set([$0.start, $0.end]) }
             for one in segments.indices {
@@ -180,8 +180,7 @@
             let (a, b, c, d) = (sites[one.start], sites[one.end], sites[other.start], sites[other.end])
             let sides = (flat.turn(a, b, c), flat.turn(a, b, d), flat.turn(c, d, a), flat.turn(c, d, b))
             if sides.0 * sides.1 < 0, sides.2 * sides.3 < 0 {
-                let (low, high) = (flat.turn(c.exact, d.exact, a.exact), flat.turn(c.exact, d.exact, b.exact))
-                let point = site(a.exact.between(b.exact, at: low.over(low - high)))
+                let point = site(a.meeting(b, heights: (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b))))
                 return ([point], [point])
             }
             var first: [Int] = []

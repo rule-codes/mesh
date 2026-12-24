@@ -11,13 +11,13 @@
         init(_ corners: Set<Int>, edges: Set<Solid.Edge>, sites: [Solid.Site], flat: Solid.Flat) {
             self.init(sites: sites, flat: flat)
             sweep(corners.sorted { flat.precedes(sites[$0], sites[$1]) })
-            for edge in edges where apex[edge] == nil && apex[edge.reversed] == nil { force(edge) }
+            for edge in edges.sorted() where apex[edge] == nil && apex[edge.reversed] == nil { force(edge) }
         }
 
         var triangles: [SIMD3<Int>] {
-            apex.compactMap { edge, top in
-                edge.start < edge.end && edge.start < top ? SIMD3(edge.start, edge.end, top) : nil
-            }
+            apex.filter { edge, top in edge.start < edge.end && edge.start < top }
+                .sorted { $0.key < $1.key }
+                .map { edge, top in SIMD3(edge.start, edge.end, top) }
         }
 
         private func turn(_ a: Int, _ b: Int, _ c: Int) -> Int { flat.turn(sites[a], sites[b], sites[c]) }
@@ -66,7 +66,7 @@
         }
 
         private mutating func force(_ edge: Solid.Edge) {
-            var waiting = apex.keys.filter { $0.start < $0.end && crosses($0, edge) }
+            var waiting = apex.keys.filter { $0.start < $0.end && crosses($0, edge) }.sorted()
             var position = 0
             while position < waiting.count {
                 let (a, b) = (waiting[position].start, waiting[position].end)

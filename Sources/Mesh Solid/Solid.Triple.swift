@@ -1,4 +1,5 @@
 #if Solid
+    import Integer
     import Rational
 
     extension Solid {
@@ -22,7 +23,20 @@
             Self(x: y * other.z - z * other.y, y: z * other.x - x * other.z, z: x * other.y - y * other.x)
         }
 
+        var whole: (numerators: (x: Integer, y: Integer, z: Integer), divisor: Integer) {
+            let divisor = Integer.lcm(Integer.lcm(x.denominator, y.denominator), z.denominator)
+            func numerator(_ value: Rational) -> Integer {
+                value.denominator == divisor
+                    ? value.numerator : (value * Rational(divisor)).numerator
+            }
+            return ((numerator(x), numerator(y), numerator(z)), divisor)
+        }
+
         func between(_ other: Self, at share: Rational) -> Self { self + (other - self) * share }
+    }
+
+    extension Integer {
+        var direction: Int { isZero ? 0 : isNegative ? -1 : 1 }
     }
 
     extension Rational {

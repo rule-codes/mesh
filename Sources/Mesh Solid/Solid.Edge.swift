@@ -1,7 +1,7 @@
 #if Solid
     extension Solid {
 
-        struct Edge: Hashable {
+        struct Edge: Hashable, Comparable {
             let start: Int
             let end: Int
 
@@ -16,5 +16,7 @@
 
         var reversed: Self { Self(end, start) }
         var undirected: Self { start < end ? self : reversed }
+
+        static func < (lhs: Self, rhs: Self) -> Bool { (lhs.start, lhs.end) < (rhs.start, rhs.end) }
     }
 #endif

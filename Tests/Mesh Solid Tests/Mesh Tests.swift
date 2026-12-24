@@ -115,6 +115,17 @@
             #expect(Self.isNear(volumes.union + volumes.intersection, try one.volume() + other.volume()))
         }
 
+        @Test(arguments: [.union, .difference, .intersection, .symmetricDifference] as [Mesh<Space>.Operation])
+        func `the same solids give the same vertices and faces in the same order every time`(operation: Mesh<Space>.Operation) throws {
+            let (box, ball) = (Self.cube(0, 0, 0), Self.ball(0.5, 0.5, 0.5, radius: 0.6))
+            let first = try box.combined(with: ball, by: operation)
+            for _ in 1...8 {
+                let next = try box.combined(with: ball, by: operation)
+                #expect(next.vertices == first.vertices)
+                #expect(next.faces == first.faces)
+            }
+        }
+
         @Test(arguments: 1...4)
         func `solids built from boxes on a grid fill the cells that a count says they fill`(seed: UInt64) throws {
             var chance = Chance(state: seed)
