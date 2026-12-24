@@ -24,5 +24,6 @@ extension Mesh {
         case insideOut
         case nonfinite
         case cancelled
+        case uncleanable
     }
 }

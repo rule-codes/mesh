@@ -1,0 +1,43 @@
+import Mesh
+import Point
+import Testing
+
+@Suite struct `Mesh.Cleaning Tests` {
+    typealias Space = Point<3, Double>
+
+    static func tetrahedron(split share: Double, off: Double) throws -> Mesh<Space> {
+        let vertices: [Space] = [
+            Point(x: 0, y: 0, z: 0), Point(x: 1, y: 0, z: 0), Point(x: 0, y: 1, z: 0), Point(x: 0, y: 0, z: 1),
+            Point(x: share, y: off, z: 0),
+        ]
+        let faces = [[0, 2, 4], [4, 2, 1], [0, 4, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]].map { face in
+            let corners = face.map { Index<Space>(_unchecked: Ordinal(UInt($0))) }
+            return Polygon(corners[0], corners[1], corners[2])
+        }
+        return try Mesh(vertices: vertices, faces: faces)
+    }
+}
+
+extension `Mesh.Cleaning Tests` {
+    @Test
+    func `a needle is removed and the surface stays closed`() throws {
+        let cleaned = try Self.tetrahedron(split: 0.5, off: 1e-12).cleaned(within: 1e-8)
+        #expect(cleaned.faces.count == 6)
+        #expect(cleaned.isWatertight && cleaned.disagreeing.isEmpty)
+    }
+
+    @Test
+    func `a short edge is collapsed and the surface stays closed`() throws {
+        let cleaned = try Self.tetrahedron(split: 1e-12, off: 1e-12).cleaned(within: 1e-8)
+        #expect(cleaned.faces.count == 4 && cleaned.vertices.count == 4)
+        #expect(cleaned.isWatertight && cleaned.disagreeing.isEmpty)
+    }
+
+    @Test
+    func `faces that are already sound stay as they were`() throws {
+        let box = Mesh<Space>.box(lower: Point(x: 0, y: 0, z: 0), upper: Point(x: 1, y: 1, z: 1))
+        let cleaned = try box.cleaned(within: 1e-8)
+        #expect(cleaned.faces.allSatisfy { $0.vertices.count == 4 })
+        #expect(cleaned.faces.count == 6 && cleaned.isWatertight)
+    }
+}

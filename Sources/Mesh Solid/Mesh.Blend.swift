@@ -8,6 +8,7 @@
             public let corners: [Vertex]
             public let weights: [Scalar]
             public let surface: Surface
+            public let face: Index<Polygon<Index<Vertex>>>?
             public let isReversed: Bool
         }
     }

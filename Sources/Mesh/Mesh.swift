@@ -780,18 +780,44 @@ extension Mesh {
     public func joined<Scalar: BinaryFloatingPoint>(
         within limit: Scalar
     ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+        try joined(within: limit) { $0 }
+    }
+
+    @inlinable
+    public func joined<Scalar: BinaryFloatingPoint>(
+        within limit: Scalar,
+        position: (Vertex) -> Point<3, Scalar>
+    ) throws(Error) -> Self {
         guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
+        let points = vertices.map(position)
+        var numbers: [SIMD3<Double>: Int] = [:]
+        let places = points.map { point in
+            let key = SIMD3(Double(point.x), Double(point.y), Double(point.z))
+            let place = numbers[key] ?? numbers.count
+            numbers[key] = place
+            return place
+        }
         let uses = uses()
-        let normals = areas().map(Self.unit)
+        let normals = faces.map { face in
+            let origin = points[Int(bitPattern: face.vertices[0])].coordinates
+            let corners = face.vertices.map { points[Int(bitPattern: $0)].coordinates - origin }
+            var sum = Vector<3, Scalar>(repeating: 0)
+            for (current, next) in zip(corners, corners.dropFirst() + corners.prefix(1)) {
+                sum.x += (current.y - next.y) * (current.z + next.z)
+                sum.y += (current.z - next.z) * (current.x + next.x)
+                sum.z += (current.x - next.x) * (current.y + next.y)
+            }
+            return Self.unit(sum)
+        }
         var loops: [[Int]?] = faces.map { face in face.vertices.map { Int(bitPattern: $0) } }
         var members = loops.map { Set($0 ?? []) }
         var owners: [Segment<Int>: Int] = [:]
-        var users = [Set<Int>](repeating: [], count: vertices.count)
+        var users = [Set<Int>](repeating: [], count: numbers.count)
         for (number, face) in faces.enumerated() {
             for edge in face.edges {
                 owners[Segment(start: Int(bitPattern: edge.start), end: Int(bitPattern: edge.end))] = number
             }
-            for corner in face.vertices { users[Int(bitPattern: corner)].insert(number) }
+            for corner in face.vertices { users[places[Int(bitPattern: corner)]].insert(number) }
         }
         func sides(_ loop: [Int]) -> [Segment<Int>] {
             zip(loop, loop.dropFirst() + loop.prefix(1)).map { Segment(start: $0, end: $1) }
@@ -800,9 +826,9 @@ extension Mesh {
             guard let first = loops[into], let second = loops[from],
                 normals[into].dot(normals[from]) > 0
             else { return nil }
-            let origin = vertices[first[0]].coordinates
+            let origin = points[first[0]].coordinates
             let flat = members[from].allSatisfy {
-                abs((vertices[$0].coordinates - origin).dot(normals[into])) <= limit
+                abs((points[$0].coordinates - origin).dot(normals[into])) <= limit
             }
             guard flat else { return nil }
             let (ours, theirs) = (sides(first), sides(second))
@@ -823,12 +849,12 @@ extension Mesh {
                 here = after
             }
             guard loop.count == rest.count, loop.count >= 3, next[here] == start else { return nil }
-            let removed = Set(first + second).subtracting(loop)
+            let removed = Set((first + second).map { places[$0] }).subtracting(loop.map { places[$0] })
             guard removed.allSatisfy({ users[$0].isSubset(of: [into, from]) }) else { return nil }
             for corner in loop.indices {
-                let a = vertices[loop[corner]].coordinates
-                let b = vertices[loop[(corner + 1) % loop.count]].coordinates
-                let c = vertices[loop[(corner + 2) % loop.count]].coordinates
+                let a = points[loop[corner]].coordinates
+                let b = points[loop[(corner + 1) % loop.count]].coordinates
+                let c = points[loop[(corner + 2) % loop.count]].coordinates
                 let along = b - a
                 guard along.cross(c - b).dot(normals[into]) >= -limit * along.length else { return nil }
             }
@@ -849,8 +875,8 @@ extension Mesh {
                         else { continue }
                         for old in sides(loop) + sides(gone) { owners[old] = nil }
                         for new in sides(union) { owners[new] = into }
-                        for corner in loop + gone { users[corner].subtract([into, from]) }
-                        for corner in union { users[corner].insert(into) }
+                        for corner in loop + gone { users[places[corner]].subtract([into, from]) }
+                        for corner in union { users[places[corner]].insert(into) }
                         loops[into] = union
                         loops[from] = nil
                         members[into].formUnion(members[from])
@@ -871,6 +897,79 @@ extension Mesh {
             }
         }
         return Self(validated: vertices, faces: polygons)
+    }
+
+    @inlinable
+    public func cleaned<Scalar: BinaryFloatingPoint>(
+        within limit: Scalar
+    ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+        try cleaned(within: limit, position: { $0 }, vertex: { _, _, _, position in position })
+    }
+
+    @inlinable
+    public func cleaned<Scalar: BinaryFloatingPoint>(
+        within limit: Scalar,
+        position: (Vertex) -> Point<3, Scalar>,
+        vertex: (_ start: Vertex, _ end: Vertex, _ share: Scalar, _ position: Point<3, Scalar>) -> Vertex
+    ) throws(Error) -> Self {
+        guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
+        var numbers: [SIMD3<Double>: Int] = [:]
+        var places: [Point<3, Scalar>] = []
+        let renamed = vertices.map { value in
+            let point = position(value)
+            let key = SIMD3(Double(point.x), Double(point.y), Double(point.z))
+            if let place = numbers[key] { return place }
+            let place = places.count
+            numbers[key] = place
+            places.append(point)
+            return place
+        }
+        guard numbers.keys.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { throw .nonfinite }
+        var cleaning = Cleaning(
+            points: places.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) },
+            vertices: vertices.count,
+            limit: Double(limit)
+        )
+        var fans = [Int](repeating: 0, count: faces.count)
+        for (number, face) in faces.enumerated() {
+            let corners = face.vertices.map { Int(bitPattern: $0) }
+            fans[number] = corners.count - 2
+            for (second, third) in zip(corners.dropFirst(), corners.dropFirst(2)) {
+                let ring = SIMD3(corners[0], second, third)
+                cleaning.add(
+                    Cleaning.Triangle(places: SIMD3(renamed[ring.x], renamed[ring.y], renamed[ring.z]), corners: ring, face: number)
+                )
+            }
+        }
+        let first = cleaning.triangles.count
+        try cleaning.run()
+        var values = vertices
+        values.reserveCapacity(vertices.count + cleaning.made.count)
+        for made in cleaning.made {
+            values.append(vertex(values[made.start], values[made.end], Scalar(made.share), places[made.place]))
+        }
+        for index in cleaning.triangles[..<first] where index.isAlive { fans[index.face] -= 1 }
+        var result: [Polygon<Index<Vertex>>] = []
+        result.reserveCapacity(cleaning.triangles.count)
+        for (number, triangle) in cleaning.triangles.enumerated() where triangle.isAlive {
+            guard number >= first || fans[triangle.face] != 0 else { continue }
+            let corners = triangle.corners
+            result.append(Polygon(Self.index(corners.x), Self.index(corners.y), Self.index(corners.z)))
+        }
+        let whole = faces.indices.filter { fans[$0] == 0 }.map { faces[$0] }
+        var used = [Int?](repeating: nil, count: values.count)
+        var kept: [Vertex] = []
+        let polygons = (whole + result).map { face in
+            face.map { index in
+                let old = Int(bitPattern: index)
+                if let new = used[old] { return Self.index(new) }
+                let new = kept.count
+                used[old] = new
+                kept.append(values[old])
+                return Self.index(new)
+            }
+        }
+        return Self(validated: kept, faces: polygons)
     }
 
     @inlinable

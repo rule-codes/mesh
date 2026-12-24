@@ -17,7 +17,7 @@
     }
 
     extension Solid.Work {
-        typealias Source = (vertices: SIMD3<Int>, surface: Mesh<Vertex>.Blend<Scalar>.Surface)
+        typealias Source = (vertices: SIMD3<Int>, surface: Mesh<Vertex>.Blend<Scalar>.Surface, face: Int)
     }
 
     extension Solid.Work {
@@ -63,7 +63,7 @@
         ) throws(Mesh<Vertex>.Error) {
             var balance: [Solid.Edge: (uses: Int, sum: Int)] = [:]
             var volume = 0.0
-            for face in mesh.faces {
+            for (number, face) in mesh.faces.enumerated() {
                 let corners = face.vertices.map { Int(bitPattern: $0) }
                 for (start, end) in zip(corners, corners.dropFirst() + corners.prefix(1)) where sites[start] != sites[end] {
                     let edge = Solid.Edge(sites[start], sites[end])
@@ -75,7 +75,7 @@
                     let ring = vertices.mapped { sites[$0] }
                     guard ring.x != ring.y, ring.y != ring.z, ring.z != ring.x else { continue }
                     guard arrangement.add(ring, solid: solid) else { continue }
-                    sources.append((vertices, solid == 0 ? .first : .second))
+                    sources.append((vertices, solid == 0 ? .first : .second, number))
                     let (a, b, c) = (arrangement.sites[ring.x].near, arrangement.sites[ring.y].near, arrangement.sites[ring.z].near)
                     volume += a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)
                 }
@@ -132,7 +132,9 @@
             blending vertex: (Mesh<Vertex>.Blend<Scalar>) -> Result
         ) -> Mesh<Result> {
             mesh(shell, isCapped: isCapped) { _, piece in
-                piece.cover < sources.count ? piece.cover : -1
+                guard piece.cover < sources.count else { return -1 }
+                let source = sources[piece.cover]
+                return 4 * source.face + (source.surface == .second ? 2 : 0) + (piece.isReversed ? 1 : 0)
             } vertex: { point, piece in
                 let isCap = piece.cover >= sources.count
                 let number = isCap ? facet(at: point) : piece.cover
@@ -144,6 +146,7 @@
                         corners: [vertices[source.vertices.x], vertices[source.vertices.y], vertices[source.vertices.z]],
                         weights: weights(point.triple, on: number).map { $0.approximation(as: Scalar.self) },
                         surface: isCap ? .cap : source.surface,
+                        face: isCap ? nil : Index(_unchecked: Ordinal(UInt(source.face))),
                         isReversed: piece.isReversed
                     )
                 )
