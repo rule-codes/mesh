@@ -1,10 +1,10 @@
 #if Solid
-    import Rational
+    import Integer
 
     extension Solid {
         struct Shell {
             var pieces: [Piece] = []
-            private(set) var positions: [Int: Triple] = [:]
+            private(set) var positions: [Int: Homogeneous] = [:]
         }
     }
 
@@ -16,7 +16,12 @@
             let isForward: Bool
         }
 
-        init(_ cells: [Solid.Cell], of arrangement: Solid.Arrangement, keeps: (Bool, Bool) -> Bool) {
+        init<Failure: Swift::Error>(
+            _ cells: [Solid.Cell],
+            of arrangement: Solid.Arrangement,
+            keeps: (Bool, Bool) -> Bool,
+            check: () throws(Failure) -> Void
+        ) throws(Failure) {
             for cell in cells {
                 let isAbove = keeps(cell.above.x > 0, cell.above.y > 0)
                 let isBelow = keeps(cell.below.x > 0, cell.below.y > 0)
@@ -35,10 +40,13 @@
                     )
                 )
             }
-            join(arrangement.sites)
+            try join(arrangement.sites, check)
         }
 
-        private mutating func join(_ sites: [Solid.Site]) {
+        private mutating func join<Failure: Swift::Error>(
+            _ sites: [Solid.Site],
+            _ check: () throws(Failure) -> Void
+        ) throws(Failure) {
             var uses: [Solid.Edge: [Use]] = [:]
             for (number, piece) in pieces.enumerated() {
                 for (corner, edge) in Solid.edges(piece.ring).enumerated() {
@@ -48,6 +56,7 @@
             var pairs: [(Use, Use)] = []
             pairs.reserveCapacity(uses.count)
             for edge in uses.keys.sorted() {
+                try check()
                 let around = ordered(uses[edge] ?? [], around: edge, sites)
                 for (place, use) in around.enumerated() where use.isForward {
                     pairs.append((use, around[(place + around.count - 1) % around.count]))
@@ -73,7 +82,7 @@
                 let edge = Solid.Edge(root(3 * one.piece + one.corner), root(3 * one.piece + (one.corner + 1) % 3)).undirected
                 guard !seen.insert(edge).inserted else { continue }
                 let (start, end) = (pieces[one.piece].ring[one.corner], pieces[one.piece].ring[(one.corner + 1) % 3])
-                positions[count] = sites[start].exact.between(sites[end].exact, at: .half)
+                positions[count] = sites[start].point.middle(sites[end].point)
                 middles[3 * one.piece + one.corner] = count
                 middles[3 * other.piece + other.corner] = count
                 count += 1
@@ -83,7 +92,7 @@
                 for corner in 0..<3 {
                     let place = 3 * number + corner
                     let vertex = root(place)
-                    positions[vertex] = sites[pieces[number].ring[corner]].exact
+                    positions[vertex] = sites[pieces[number].ring[corner]].point
                     corners.append(vertex)
                     if let middle = middles[place] { corners.append(middle) }
                 }
@@ -94,14 +103,36 @@
 
         private func ordered(_ uses: [Use], around edge: Solid.Edge, _ sites: [Solid.Site]) -> [Use] {
             guard uses.count > 2 else { return uses }
-            let axis = sites[edge.end].exact - sites[edge.start].exact
-            let arms = uses.map { use in
-                axis.cross(sites[pieces[use.piece].ring[(use.corner + 2) % 3]].exact - sites[edge.start].exact)
+            let (start, end) = (sites[edge.start], sites[edge.end])
+            let apexes = uses.map { sites[pieces[$0.piece].ring[($0.corner + 2) % 3]] }
+            let axis = end.near - start.near
+            let ways = apexes.map { $0.near - start.near }
+            func dot(_ one: SIMD3<Double>, _ other: SIMD3<Double>) -> Double {
+                let product = one * other
+                return product.x + product.y + product.z
             }
-            func turn(_ one: Int, _ other: Int) -> Int { arms[one].cross(arms[other]).dot(axis).direction }
+            func turn(_ one: Int, _ other: Int) -> Int {
+                let (a, b) = (ways[one], ways[other])
+                let value =
+                    axis.x * (a.y * b.z - a.z * b.y) + axis.y * (a.z * b.x - a.x * b.z) + axis.z * (a.x * b.y - a.y * b.x)
+                return Solid.direction(value, within: Solid.wide) {
+                    end.point.way(from: start.point)
+                        .dot(apexes[one].point.way(from: start.point).cross(apexes[other].point.way(from: start.point)))
+                        .direction
+                }
+            }
+            func ahead(_ one: Int, _ other: Int) -> Int {
+                let (a, b) = (ways[one], ways[other])
+                let value = dot(axis, axis) * dot(a, b) - dot(axis, a) * dot(axis, b)
+                return Solid.direction(value, within: Solid.wide) {
+                    let along = end.point.way(from: start.point)
+                    let (a, b) = (apexes[one].point.way(from: start.point), apexes[other].point.way(from: start.point))
+                    return (along.dot(along) * a.dot(b) - along.dot(a) * along.dot(b)).direction
+                }
+            }
             let quarters = uses.indices.map { place in
                 let turned = turn(0, place)
-                return turned > 0 ? 1 : turned < 0 ? 3 : arms[0].dot(arms[place]).direction > 0 ? 0 : 2
+                return turned > 0 ? 1 : turned < 0 ? 3 : ahead(0, place) > 0 ? 0 : 2
             }
             return uses.indices.sorted { quarters[$0] != quarters[$1] ? quarters[$0] < quarters[$1] : turn($0, $1) > 0 }
                 .map { uses[$0] }

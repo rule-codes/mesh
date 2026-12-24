@@ -5,45 +5,63 @@
 
     extension Mesh {
         public func union<Scalar: BinaryFloatingPoint>(
-            _ other: Self
-        ) throws(Error) -> Self where Vertex == Point<3, Scalar> { try combined(with: other, by: .union) }
+            _ other: Self,
+            isCancelled: () -> Bool = { false }
+        ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+            try combined(with: other, by: .union, isCancelled: isCancelled)
+        }
 
         public func subtracting<Scalar: BinaryFloatingPoint>(
-            _ other: Self
-        ) throws(Error) -> Self where Vertex == Point<3, Scalar> { try combined(with: other, by: .difference) }
+            _ other: Self,
+            isCancelled: () -> Bool = { false }
+        ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+            try combined(with: other, by: .difference, isCancelled: isCancelled)
+        }
 
         public func intersection<Scalar: BinaryFloatingPoint>(
-            _ other: Self
-        ) throws(Error) -> Self where Vertex == Point<3, Scalar> { try combined(with: other, by: .intersection) }
+            _ other: Self,
+            isCancelled: () -> Bool = { false }
+        ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+            try combined(with: other, by: .intersection, isCancelled: isCancelled)
+        }
 
         public func combined<Scalar: BinaryFloatingPoint>(
             with other: Self,
-            by operation: Operation
+            by operation: Operation,
+            isCancelled: () -> Bool = { false }
         ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+            func check() throws(Error) { if isCancelled() { throw .cancelled } }
+            try check()
             var work = try Solid.Work<Vertex, Scalar>([self, other]) { $0 }
-            let cells = work.cells()
-            return work.mesh(work.shell(operation.keeps, cells))
+            let cells = try work.cells(check)
+            return work.mesh(try work.shell(operation.keeps, cells, check: check))
         }
 
         public func combined<Scalar: BinaryFloatingPoint, Result>(
             with other: Self,
             by operation: Operation,
             position: (Vertex) -> Point<3, Scalar>,
-            vertex: (Blend<Scalar>) -> Result
+            vertex: (Blend<Scalar>) -> Result,
+            isCancelled: () -> Bool = { false }
         ) throws(Error) -> Mesh<Result> {
+            func check() throws(Error) { if isCancelled() { throw .cancelled } }
+            try check()
             var work = try Solid.Work<Vertex, Scalar>([self, other], position: position)
-            let cells = work.cells()
-            return work.mesh(work.shell(operation.keeps, cells), blending: vertex)
+            let cells = try work.cells(check)
+            return work.mesh(try work.shell(operation.keeps, cells, check: check), blending: vertex)
         }
     }
 
     extension Mesh {
         public func cut<Scalar: BinaryFloatingPoint>(
             by plane: Plane<Scalar>,
-            caps: Seam = .closed
+            caps: Seam = .closed,
+            isCancelled: () -> Bool = { false }
         ) throws(Error) -> (front: Self, behind: Self) where Vertex == Point<3, Scalar> {
+            func check() throws(Error) { if isCancelled() { throw .cancelled } }
+            try check()
             var work = try Solid.Work<Vertex, Scalar>([self], room: Solid.Work<Vertex, Scalar>.room) { $0 }
-            let (front, behind) = try work.split(by: plane)
+            let (front, behind) = try work.split(by: plane, check)
             return (work.mesh(front, isCapped: caps == .closed), work.mesh(behind, isCapped: caps == .closed))
         }
 
@@ -51,10 +69,13 @@
             by plane: Plane<Scalar>,
             caps: Seam = .closed,
             position: (Vertex) -> Point<3, Scalar>,
-            vertex: (Blend<Scalar>) -> Result
+            vertex: (Blend<Scalar>) -> Result,
+            isCancelled: () -> Bool = { false }
         ) throws(Error) -> (front: Mesh<Result>, behind: Mesh<Result>) {
+            func check() throws(Error) { if isCancelled() { throw .cancelled } }
+            try check()
             var work = try Solid.Work<Vertex, Scalar>([self], room: Solid.Work<Vertex, Scalar>.room, position: position)
-            let (front, behind) = try work.split(by: plane)
+            let (front, behind) = try work.split(by: plane, check)
             return (
                 work.mesh(front, isCapped: caps == .closed, blending: vertex),
                 work.mesh(behind, isCapped: caps == .closed, blending: vertex)

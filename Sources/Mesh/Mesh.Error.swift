@@ -22,5 +22,6 @@ extension Mesh {
         case sectionsDisagree
         case insideOut
         case nonfinite
+        case cancelled
     }
 }

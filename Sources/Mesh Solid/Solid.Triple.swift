@@ -32,7 +32,6 @@
             return ((numerator(x), numerator(y), numerator(z)), divisor)
         }
 
-        func between(_ other: Self, at share: Rational) -> Self { self + (other - self) * share }
     }
 
     extension Integer {
@@ -45,11 +44,6 @@
         }
 
         var direction: Int { polarity == nil ? 0 : polarity == .negative ? -1 : 1 }
-
-        func near(scale: Int) -> Double {
-            let (significand, exponent) = approximation(scaled: Double.self)
-            return Double(sign: .plus, exponent: exponent - scale, significand: significand)
-        }
     }
 
     extension Solid.Triple {

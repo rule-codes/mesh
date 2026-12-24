@@ -4,9 +4,8 @@
 
     extension Solid {
         struct Flat {
-            let normal: Triple
-            let offset: Rational
-            let whole: (normal: (x: Integer, y: Integer, z: Integer), offset: Integer)
+            let normal: Whole
+            let offset: Integer
             let nearNormal: SIMD3<Double>
             let nearOffset: Double
             let axis: Int
@@ -15,18 +14,14 @@
             init(_ key: Key, scale: Int) {
                 normal = key.normal
                 offset = key.offset
-                let (numerators, divisor) = key.normal.whole
-                whole = (
-                    (numerators.x * offset.denominator, numerators.y * offset.denominator, numerators.z * offset.denominator),
-                    offset.numerator * divisor
-                )
                 let parts = [key.normal.x, key.normal.y, key.normal.z]
-                let exponent =
-                    parts.lazy.filter { $0.polarity != nil }
-                    .map { $0.approximation(scaled: Double.self) }
-                    .map { $0.exponent + Int($0.significand.exponent) + 1 }.max() ?? 0
-                nearNormal = SIMD3(parts[0].near(scale: exponent), parts[1].near(scale: exponent), parts[2].near(scale: exponent))
-                nearOffset = offset.near(scale: exponent + scale)
+                let exponent = parts.lazy.map(\.length).max() ?? 0
+                func near(_ value: Integer, _ scale: Int) -> Double {
+                    let (significand, power) = value.approximation(scaled: Double.self)
+                    return Double(sign: .plus, exponent: power - scale, significand: significand)
+                }
+                nearNormal = SIMD3(near(parts[0], exponent), near(parts[1], exponent), near(parts[2], exponent))
+                nearOffset = near(key.offset, exponent + scale)
                 let sizes = [abs(nearNormal.x), abs(nearNormal.y), abs(nearNormal.z)]
                 axis = sizes[0] >= sizes[1] && sizes[0] >= sizes[2] ? 0 : sizes[1] >= sizes[2] ? 1 : 2
                 up = parts[axis].direction
@@ -40,8 +35,7 @@
         var v: Int { (axis + 2) % 3 }
 
         func height(_ site: Solid.Site) -> Integer {
-            whole.normal.x * site.whole.x + whole.normal.y * site.whole.y + whole.normal.z * site.whole.z
-                - whole.offset * site.divisor
+            normal.x * site.point.x + normal.y * site.point.y + normal.z * site.point.z - offset * site.point.w
         }
 
         func side(_ site: Solid.Site) -> Int {
@@ -62,25 +56,27 @@
 
         func wholeTurn(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Integer {
             func minor(_ one: Solid.Site, _ other: Solid.Site) -> Integer {
-                one.whole(u) * other.whole(v) - one.whole(v) * other.whole(u)
+                one.point[u] * other.point[v] - one.point[v] * other.point[u]
             }
-            let value = a.divisor * minor(b, c) + b.divisor * minor(c, a) + c.divisor * minor(a, b)
+            let value = a.point.w * minor(b, c) + b.point.w * minor(c, a) + c.point.w * minor(a, b)
             return up > 0 ? value : -value
         }
 
         func precedes(_ a: Solid.Site, _ b: Solid.Site) -> Bool {
-            let first = Solid.direction(b.near[u] - a.near[u]) { b.exact[u] - a.exact[u] }
-            return first != 0 ? first > 0 : Solid.direction(b.near[v] - a.near[v]) { b.exact[v] - a.exact[v] } > 0
+            func step(_ axis: Int) -> Int {
+                Solid.direction(b.near[axis] - a.near[axis]) { (b.point[axis] * a.point.w - a.point[axis] * b.point.w).direction }
+            }
+            let first = step(u)
+            return first != 0 ? first > 0 : step(v) > 0
         }
     }
 
     extension Solid {
         static let slack = 0x1p-44
+        static let wide = 0x1p-36
 
-        static func direction(_ near: Double, _ exact: () -> Int) -> Int {
-            near > slack ? 1 : near < -slack ? -1 : exact()
+        static func direction(_ near: Double, within bound: Double = slack, _ exact: () -> Int) -> Int {
+            near > bound ? 1 : near < -bound ? -1 : exact()
         }
-
-        static func direction(_ near: Double, _ exact: () -> Rational) -> Int { direction(near) { exact().direction } }
     }
 #endif

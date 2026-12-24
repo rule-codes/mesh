@@ -9,7 +9,7 @@
         struct Work<Vertex, Scalar: BinaryFloatingPoint> {
 
             let meshes: [Mesh<Vertex>]
-            let factor: Rational
+            let shift: Int
             let scale: Int
             var arrangement: Arrangement
             var sources: [Source] = []
@@ -35,15 +35,18 @@
             let shift = exact.reduce(0) { Swift.max($0, $1.denominator.length - 1) }
             let reach = numbers.lazy.filter { $0 != 0 }.reduce(Int.min / 2) { Swift.max($0, Int($1.exponent) + 1) }
             self.meshes = meshes
-            self.factor = Rational(Integer(1) << shift)
+            self.shift = shift
             self.scale = reach == Int.min / 2 ? 0 : reach + shift + room
             self.arrangement = Solid.Arrangement(scale: scale)
             var offset = 0
             for (solid, mesh) in meshes.enumerated() {
                 let sites = mesh.vertices.indices.map { index in
                     let place = 3 * (offset + index)
+                    func whole(_ value: Rational) -> Integer {
+                        value.numerator << (shift - (value.denominator.length - 1))
+                    }
                     return arrangement.site(
-                        Solid.Triple(x: exact[place], y: exact[place + 1], z: exact[place + 2]) * factor
+                        Solid.Homogeneous(x: whole(exact[place]), y: whole(exact[place + 1]), z: whole(exact[place + 2]), w: .one)
                     )
                 }
                 offset += mesh.vertices.count
@@ -78,17 +81,17 @@
     }
 
     extension Solid.Work {
-        func position(_ exact: Solid.Triple) -> Point<3, Scalar> {
-            let place = exact * Rational.one.over(factor)
+        func position(_ point: Solid.Homogeneous) -> Point<3, Scalar> {
+            let divisor = point.w << shift
             return Point(
-                x: place.x.approximation(as: Scalar.self),
-                y: place.y.approximation(as: Scalar.self),
-                z: place.z.approximation(as: Scalar.self)
+                x: Rational.approximation(of: point.x, over: divisor, as: Scalar.self),
+                y: Rational.approximation(of: point.y, over: divisor, as: Scalar.self),
+                z: Rational.approximation(of: point.z, over: divisor, as: Scalar.self)
             )
         }
 
-        private func facet(at exact: Solid.Triple) -> Int {
-            let site = Solid.Site(exact, scale: scale)
+        private func facet(at point: Solid.Homogeneous) -> Int {
+            let site = Solid.Site(point, scale: scale)
             let found = sources.indices.first { number in
                 let facet = arrangement.facets[number]
                 let flat = arrangement.flats[facet.flat]
@@ -113,7 +116,7 @@
         }
 
         func mesh(_ shell: Solid.Shell, isCapped: Bool = true) -> Mesh<Point<3, Scalar>> {
-            mesh(shell, isCapped: isCapped, key: { _, _ in 0 }, vertex: { exact, _ in position(exact) })
+            mesh(shell, isCapped: isCapped, key: { _, _ in 0 }, vertex: { point, _ in position(point) })
         }
 
         func mesh<Result>(
@@ -123,16 +126,16 @@
         ) -> Mesh<Result> {
             mesh(shell, isCapped: isCapped) { _, piece in
                 piece.cover < sources.count ? piece.cover : -1
-            } vertex: { exact, piece in
+            } vertex: { point, piece in
                 let isCap = piece.cover >= sources.count
-                let number = isCap ? facet(at: exact) : piece.cover
+                let number = isCap ? facet(at: point) : piece.cover
                 let source = sources[number]
                 let vertices = meshes[source.surface == .second ? 1 : 0].vertices
                 return vertex(
                     Mesh<Vertex>.Blend(
-                        position: position(exact),
+                        position: position(point),
                         corners: [vertices[source.vertices.x], vertices[source.vertices.y], vertices[source.vertices.z]],
-                        weights: weights(exact, on: number).map { $0.approximation(as: Scalar.self) },
+                        weights: weights(point.triple, on: number).map { $0.approximation(as: Scalar.self) },
                         surface: isCap ? .cap : source.surface,
                         isReversed: piece.isReversed
                     )
@@ -143,8 +146,8 @@
         private func mesh<Result>(
             _ shell: Solid.Shell,
             isCapped: Bool,
-            key: (Solid.Triple, Solid.Shell.Piece) -> Int,
-            vertex: (Solid.Triple, Solid.Shell.Piece) -> Result
+            key: (Solid.Homogeneous, Solid.Shell.Piece) -> Int,
+            vertex: (Solid.Homogeneous, Solid.Shell.Piece) -> Result
         ) -> Mesh<Result> {
             var numbers: [SIMD2<Int>: Int] = [:]
             var vertices: [Result] = []
@@ -168,35 +171,45 @@
     }
 
     extension Solid.Work {
-        func shell(_ keeps: (Bool, Bool) -> Bool, _ cells: [Solid.Cell]) -> Solid.Shell {
-            Solid.Shell(cells, of: arrangement, keeps: keeps)
+        func shell<Failure: Swift::Error>(
+            _ keeps: (Bool, Bool) -> Bool,
+            _ cells: [Solid.Cell],
+            check: () throws(Failure) -> Void
+        ) throws(Failure) -> Solid.Shell {
+            try Solid.Shell(cells, of: arrangement, keeps: keeps, check: check)
         }
 
-        mutating func cells() -> [Solid.Cell] {
-            let cells = arrangement.cells()
-            return arrangement.wound(cells)
+        mutating func cells<Failure: Swift::Error>(_ check: () throws(Failure) -> Void) throws(Failure) -> [Solid.Cell] {
+            let cells = try arrangement.cells(check)
+            return try arrangement.wound(cells, check)
         }
     }
 
     extension Solid.Work where Scalar: FloatingPoint {
         static var room: Int { 7 }
 
-        mutating func split(by plane: Plane<Scalar>) throws(Mesh<Vertex>.Error) -> (front: Solid.Shell, behind: Solid.Shell) {
+        mutating func split(
+            by plane: Plane<Scalar>,
+            _ check: () throws(Mesh<Vertex>.Error) -> Void
+        ) throws(Mesh<Vertex>.Error) -> (front: Solid.Shell, behind: Solid.Shell) {
             let unit = plane.normal.vector
             let numbers = [unit.x, unit.y, unit.z, plane.offset].compactMap { number -> Rational? in
                 do { return try Rational(exactly: number) } catch { return nil }
             }
             guard numbers.count == 4 else { throw .nonfinite }
             let normal = Solid.Triple(x: numbers[0], y: numbers[1], z: numbers[2])
-            let foot = normal * (numbers[3] * factor).over(normal.dot(normal))
+            let foot = normal * (numbers[3] * Rational(Integer(1) << shift)).over(normal.dot(normal))
             let sides = arrangement.sites.map { normal.dot($0.exact - foot).direction }
             let (hasFront, hasBehind) = (sides.contains(1), sides.contains(-1))
             if hasFront, hasBehind { addHalf(behind: foot, facing: normal) }
-            let cells = cells()
+            let cells = try cells(check)
             guard hasFront, hasBehind else {
-                return (shell({ first, _ in first && hasFront }, cells), shell({ first, _ in first && !hasFront }, cells))
+                return (
+                    try shell({ first, _ in first && hasFront }, cells, check: check),
+                    try shell({ first, _ in first && !hasFront }, cells, check: check)
+                )
             }
-            return (shell({ $0 && !$1 }, cells), shell({ $0 && $1 }, cells))
+            return (try shell({ $0 && !$1 }, cells, check: check), try shell({ $0 && $1 }, cells, check: check))
         }
 
         private mutating func addHalf(behind foot: Solid.Triple, facing normal: Solid.Triple) {
@@ -209,7 +222,7 @@
             for depth in 0..<2 {
                 for (u, v) in [(-1, -1), (1, -1), (1, 1), (-1, 1)] {
                     let flat = foot + along * (reach * Rational(u)) + across * (reach * Rational(v))
-                    sites.append(arrangement.site(depth == 0 ? flat : flat - normal * reach))
+                    sites.append(arrangement.site(Solid.Homogeneous(depth == 0 ? flat : flat - normal * reach)))
                 }
             }
             let sides = [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]

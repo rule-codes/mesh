@@ -4,31 +4,31 @@
 
     extension Solid {
         struct Site {
-            let exact: Triple
+            let point: Homogeneous
             let near: SIMD3<Double>
-            let whole: (x: Integer, y: Integer, z: Integer)
-            let divisor: Integer
 
-            init(_ exact: Triple, scale: Int) {
-                self.exact = exact
-                self.near = SIMD3(exact.x.near(scale: scale), exact.y.near(scale: scale), exact.z.near(scale: scale))
-                (self.whole, self.divisor) = exact.whole
+            init(_ point: Homogeneous, scale: Int) {
+                self.point = point
+                func near(_ numerator: Integer) -> Double {
+                    let (significand, exponent) = Rational.approximation(of: numerator, over: point.w, scaled: Double.self)
+                    return Double(sign: .plus, exponent: exponent - scale, significand: significand)
+                }
+                self.near = SIMD3(near(point.x), near(point.y), near(point.z))
             }
         }
     }
 
     extension Solid.Site {
-        func meeting(_ other: Self, heights: (start: Integer, end: Integer)) -> Solid.Triple {
-            let bottom = divisor * heights.end - other.divisor * heights.start
-            func ratio(_ start: Integer, _ end: Integer) -> Rational {
-                let top = start * heights.end - end * heights.start
-                do { return try Rational(numerator: top, denominator: bottom) } catch {
-                    preconditionFailure("The heights of the two ends differ")
-                }
-            }
-            return Solid.Triple(x: ratio(whole.x, other.whole.x), y: ratio(whole.y, other.whole.y), z: ratio(whole.z, other.whole.z))
-        }
+        var exact: Solid.Triple { point.triple }
 
-        func whole(_ axis: Int) -> Integer { axis == 0 ? whole.x : axis == 1 ? whole.y : whole.z }
+        func meeting(_ other: Self, heights: (start: Integer, end: Integer)) -> Solid.Homogeneous {
+            let (one, two) = (point, other.point)
+            return Solid.Homogeneous(
+                x: one.x * heights.end - two.x * heights.start,
+                y: one.y * heights.end - two.y * heights.start,
+                z: one.z * heights.end - two.z * heights.start,
+                w: one.w * heights.end - two.w * heights.start
+            ).reduced
+        }
     }
 #endif
