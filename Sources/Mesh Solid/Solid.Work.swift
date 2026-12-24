@@ -199,7 +199,7 @@
             guard numbers.count == 4 else { throw .nonfinite }
             let normal = Solid.Triple(x: numbers[0], y: numbers[1], z: numbers[2])
             let foot = normal * (numbers[3] * Rational(Integer(1) << shift)).over(normal.dot(normal))
-            let sides = arrangement.sites.map { normal.dot($0.exact - foot).direction }
+            let sides = sides(of: normal, at: numbers[3], foot: foot)
             let (hasFront, hasBehind) = (sides.contains(1), sides.contains(-1))
             if hasFront, hasBehind { addHalf(behind: foot, facing: normal) }
             let cells = try cells(check)
@@ -210,6 +210,18 @@
                 )
             }
             return (try shell({ $0 && !$1 }, cells, check: check), try shell({ $0 && $1 }, cells, check: check))
+        }
+
+        private func sides(of normal: Solid.Triple, at offset: Rational, foot: Solid.Triple) -> [Int] {
+            let near = SIMD3<Double>(normal.x.approximation, normal.y.approximation, normal.z.approximation)
+            let (significand, exponent) = offset.approximation(scaled: Double.self)
+            let level = Double(sign: .plus, exponent: exponent + shift - scale, significand: significand)
+            return arrangement.sites.map { site in
+                let product = near * site.near
+                return Solid.direction(product.x + product.y + product.z - level) {
+                    normal.dot(site.exact - foot).direction
+                }
+            }
         }
 
         private mutating func addHalf(behind foot: Solid.Triple, facing normal: Solid.Triple) {

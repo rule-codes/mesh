@@ -134,5 +134,13 @@
             let plane = try Plane(point: Space(x: 0.1, y: 0, z: 0), normal: Vector(x: 1, y: 0.2, z: 0.1))
             #expect(throws: Mesh<Space>.Error.cancelled) { try Self.cube(0, 0, 0).cut(by: plane) { true } }
         }
+
+        @Test(arguments: [0x1p-30, 0x1p-52] as [Double])
+        func `a cut that misses a face by less than a floating point test can tell is decided exactly`(gap: Double) throws {
+            let plane = try Plane(point: Space(x: 1 - gap, y: 0, z: 0), normal: Vector(x: 1, y: 0, z: 0))
+            let parts = try Self.cube(0, 0, 0).cut(by: plane)
+            #expect(try parts.front.volume() == gap)
+            #expect(!parts.behind.faces.isEmpty)
+        }
     }
 #endif
