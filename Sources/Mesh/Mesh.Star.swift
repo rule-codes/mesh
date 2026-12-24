@@ -49,10 +49,10 @@ extension Mesh {
                 walk = Self.steps(curves, around: centre)
             }
             guard walk.allSatisfy({ Self.cross($0.from, $0.to) > 0 }),
-                walk.filter({ step in
+                walk.count(where: { step in
                     step.from.y < 0 && step.to.y >= 0
                         && step.from.x + (step.to.x - step.from.x) * (-step.from.y / (step.to.y - step.from.y)) > 0
-                }).count == 1
+                }) == 1
             else { throw .outlineNotStarShaped }
             self.curves = curves
             self.centre = centre

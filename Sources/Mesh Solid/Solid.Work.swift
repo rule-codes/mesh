@@ -33,7 +33,7 @@
                 do { return try Rational(exactly: number) } catch { preconditionFailure("A finite number is a ratio") }
             }
             let shift = exact.reduce(0) { Swift.max($0, $1.denominator.length - 1) }
-            let reach = numbers.filter { $0 != 0 }.reduce(Int.min / 2) { Swift.max($0, Int($1.exponent) + 1) }
+            let reach = numbers.lazy.filter { $0 != 0 }.reduce(Int.min / 2) { Swift.max($0, Int($1.exponent) + 1) }
             self.meshes = meshes
             self.factor = Rational(Integer(1) << shift)
             self.scale = reach == Int.min / 2 ? 0 : reach + shift + room
