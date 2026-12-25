@@ -56,6 +56,7 @@ let package = Package(
             dependencies: [
                 .target(name: "Mesh Solid"),
                 .product(name: "Point", package: "point", condition: .when(traits: ["Solid"])),
+                .product(name: "Standard Library Extensions", package: "standard-library-extensions", condition: .when(traits: ["Solid"])),
             ]
         ),
         .testTarget(

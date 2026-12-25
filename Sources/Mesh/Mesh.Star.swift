@@ -1,3 +1,5 @@
+public import Standard_Library_Extensions
+
 extension Mesh {
 
     @inlinable
@@ -51,7 +53,7 @@ extension Mesh {
             guard walk.allSatisfy({ Self.cross($0.from, $0.to) > 0 }),
                 walk.count(where: { step in
                     step.from.y < 0 && step.to.y >= 0
-                        && step.from.x + (step.to.x - step.from.x) * (-step.from.y / (step.to.y - step.from.y)) > 0
+                        && step.from.x.interpolated(to: step.to.x, at: -step.from.y / (step.to.y - step.from.y)) > 0
                 }) == 1
             else { throw .outlineNotStarShaped }
             self.curves = curves
@@ -118,8 +120,8 @@ extension Mesh.Star {
         let edge = try crossing((x, y))
         guard !boundary else { return edge }
         return Point(
-            x: centre.x + share * (edge.x - centre.x),
-            y: centre.y + share * (edge.y - centre.y)
+            x: centre.x.interpolated(to: edge.x, at: share),
+            y: centre.y.interpolated(to: edge.y, at: share)
         )
     }
 }

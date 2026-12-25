@@ -2,6 +2,7 @@
     import Benchmark
     import Foundation
     import Mesh
+    import Standard_Library_Extensions
     import Testing
 
     extension Allocations {
@@ -13,7 +14,7 @@
         }
 
         static func mix(_ a: Space, _ b: Space, _ t: Double) -> Space {
-            Point(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t)
+            Point(x: a.x.interpolated(to: b.x, at: t), y: a.y.interpolated(to: b.y, at: t), z: a.z.interpolated(to: b.z, at: t))
         }
 
         static var square: Mesh<Space> {

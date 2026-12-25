@@ -1,6 +1,7 @@
 #if Solid
     import Mesh_Solid
     import Point
+    import Standard_Library_Extensions
     import Testing
     import Vector
 
@@ -12,7 +13,7 @@
 
             mutating func callAsFunction(_ range: ClosedRange<Double>) -> Double {
                 state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-                return range.lowerBound + (range.upperBound - range.lowerBound) * Double(state >> 11) * 0x1p-53
+                return range.lowerBound.interpolated(to: range.upperBound, at: Double(state >> 11) * 0x1p-53)
             }
         }
 

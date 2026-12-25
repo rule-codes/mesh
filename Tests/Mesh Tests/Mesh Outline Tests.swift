@@ -1,4 +1,5 @@
 import Mesh
+import Standard_Library_Extensions
 import Testing
 
 extension `Mesh Tests` {
@@ -68,7 +69,7 @@ extension `Mesh Tests`.Outline {
         var inside = false
         for index in polygon.indices {
             let (a, b) = (polygon[index], polygon[(index + 1) % polygon.count])
-            if (a.y > point.y) != (b.y > point.y), point.x < a.x + (b.x - a.x) * (point.y - a.y) / (b.y - a.y) {
+            if (a.y > point.y) != (b.y > point.y), point.x < a.x.interpolated(to: b.x, at: (point.y - a.y) / (b.y - a.y)) {
                 inside.toggle()
             }
         }

@@ -1,3 +1,5 @@
+public import Standard_Library_Extensions
+
 extension Mesh {
 
     @inlinable
@@ -135,7 +137,7 @@ extension Mesh.Fill {
         for edge in Self.edges(loop) {
             let (a, b) = (points[edge.start], points[edge.end])
             guard (a.y > point.y) != (b.y > point.y) else { continue }
-            if a.x + (point.y - a.y) / (b.y - a.y) * (b.x - a.x) > point.x { inside.toggle() }
+            if a.x.interpolated(to: b.x, at: (point.y - a.y) / (b.y - a.y)) > point.x { inside.toggle() }
         }
         return inside
     }

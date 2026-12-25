@@ -1,6 +1,7 @@
 #if Solid
     import Mesh_Solid
     import Point
+    import Standard_Library_Extensions
     import Testing
     import Vector
 
@@ -95,7 +96,7 @@
                 let result = try Self.shaded(one)
                     .combined(with: Self.shaded(other), by: Self.same(operation), position: \.place, vertex: Self.blend)
                 let cleaned = try result.cleaned(within: 1e-8, position: \.place) { start, end, share, place in
-                    (place: place, shade: start.shade + (end.shade - start.shade) * share, face: start.face)
+                    (place: place, shade: start.shade.interpolated(to: end.shade, at: share), face: start.face)
                 }
                 let joined = try cleaned.joined(within: 1e-8, position: \.place)
                 #expect(Self.isBalanced(joined.map(\.place).welded))

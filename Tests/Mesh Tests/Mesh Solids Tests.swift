@@ -1,4 +1,5 @@
 import Mesh
+import Standard_Library_Extensions
 import Testing
 
 @Suite struct `Mesh Solids Tests` {}
@@ -87,7 +88,7 @@ extension `Mesh Solids Tests` {
                 vertices: (0..<count).map { step in
                     let share = Double((step * step * 7919 + (seed + salt) * 104_729 * (step + 1)) % 1009) / 1009
                     let angle = 2 * Double.pi * Double(step) / Double(count)
-                    let radius = low + (high - low) * share
+                    let radius = low.interpolated(to: high, at: share)
                     return Point(x: radius * Double.cos(angle), y: radius * Double.sin(angle))
                 }
             )
