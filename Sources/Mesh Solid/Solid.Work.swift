@@ -13,6 +13,7 @@
             let scale: Int
             var arrangement: Arrangement
             var sources: [Source] = []
+            private var originals: [Solid.Arrangement.Place: Point<3, Scalar>] = [:]
         }
     }
 
@@ -25,39 +26,74 @@
             _ meshes: [Mesh<Vertex>],
             room: Int = 0,
             isFirstSurface: Bool = false,
+            within limit: Scalar = 0,
             position: (Vertex) -> Point<3, Scalar>
         ) throws(Mesh<Vertex>.Error) {
-            let points = meshes.map { $0.vertices.map(position) }
-            let numbers = points.joined().flatMap { [$0.x, $0.y, $0.z] }
-            guard numbers.allSatisfy(\.isFinite) else { throw .nonfinite }
-            let exact = numbers.map { number in
+            guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
+            var numbers: [Point<3, Scalar>: Int] = [:]
+            var points: [Point<3, Scalar>] = []
+            let places = meshes.map { mesh in
+                mesh.vertices.map { vertex in
+                    let point = position(vertex)
+                    let number = numbers[point] ?? points.count
+                    if number == points.count {
+                        numbers[point] = number
+                        points.append(point)
+                    }
+                    return number
+                }
+            }
+            let coordinates = points.flatMap { [$0.x, $0.y, $0.z] }
+            guard coordinates.allSatisfy(\.isFinite) else { throw .nonfinite }
+            let exact = coordinates.map { number in
                 do { return try Rational(exactly: number) } catch { preconditionFailure("A finite number is a ratio") }
             }
             let shift = exact.reduce(0) { Swift.max($0, $1.denominator.length - 1) }
-            let reach = numbers.lazy.filter { $0 != 0 }.reduce(Int.min / 2) { Swift.max($0, Int($1.exponent) + 1) }
+            let reach = coordinates.lazy.filter { $0 != 0 }.reduce(Int.min / 2) { Swift.max($0, Int($1.exponent) + 1) }
             self.meshes = meshes
             self.shift = shift
             self.scale = reach == Int.min / 2 ? 0 : reach + shift + room
             self.arrangement = Solid.Arrangement(scale: scale)
-            var offset = 0
-            for (solid, mesh) in meshes.enumerated() {
-                let sites = mesh.vertices.indices.map { index in
-                    let place = 3 * (offset + index)
-                    func whole(_ value: Rational) -> Integer {
-                        value.numerator << (shift - (value.denominator.length - 1))
-                    }
-                    return arrangement.site(
-                        Solid.Homogeneous(x: whole(exact[place]), y: whole(exact[place + 1]), z: whole(exact[place + 2]), w: .one)
-                    )
+            let wholes = points.indices.map { index in
+                func whole(_ axis: Int) -> Integer {
+                    let value = exact[3 * index + axis]
+                    return value.numerator << (shift - (value.denominator.length - 1))
                 }
-                offset += mesh.vertices.count
-                try add(mesh, at: sites, solid: solid, isSurface: isFirstSurface && solid == 0)
+                return Solid.Whole(whole(0), whole(1), whole(2))
+            }
+            var levelling = Solid.Levelling()
+            if limit > 0 {
+                levelling = Solid.Levelling(
+                    zip(meshes, places).flatMap { mesh, places in
+                        mesh.faces.map { face in face.vertices.map { places[Int(bitPattern: $0)] } }
+                    },
+                    places: points.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) },
+                    points: wholes,
+                    shift: shift,
+                    within: Double(limit)
+                )
+            }
+            let sites = wholes.indices.map { index in
+                let whole = wholes[index]
+                let place = levelling.moved[index] ?? Solid.Homogeneous(x: whole.x, y: whole.y, z: whole.z, w: .one)
+                let site = arrangement.site(place)
+                if levelling.moved[index] != nil {
+                    originals[Solid.Arrangement.Place(near: arrangement.sites[site].near, point: place)] = points[index]
+                }
+                return site
+            }
+            var first = 0
+            for (solid, mesh) in meshes.enumerated() {
+                let keys = mesh.faces.indices.map { levelling.keys[first + $0] }
+                first += mesh.faces.count
+                try add(mesh, at: places[solid].map { sites[$0] }, on: keys, solid: solid, isSurface: isFirstSurface && solid == 0)
             }
         }
 
         private mutating func add(
             _ mesh: Mesh<Vertex>,
             at sites: [Int],
+            on keys: [Solid.Flat.Key?],
             solid: Int,
             isSurface: Bool
         ) throws(Mesh<Vertex>.Error) {
@@ -76,7 +112,7 @@
                     let vertices = SIMD3(corners[0], second, third)
                     let ring = vertices.mapped { sites[$0] }
                     guard ring.x != ring.y, ring.y != ring.z, ring.z != ring.x else { continue }
-                    guard arrangement.add(ring, solid: solid) else { continue }
+                    guard arrangement.add(ring, solid: solid, on: keys[number]) else { continue }
                     sources.append((vertices, solid == 0 ? .first : .second, number))
                     let (a, b, c) = (arrangement.sites[ring.x].near, arrangement.sites[ring.y].near, arrangement.sites[ring.z].near)
                     volume += a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)
@@ -91,6 +127,10 @@
 
     extension Solid.Work {
         func position(_ point: Solid.Homogeneous) -> Point<3, Scalar> {
+            if !originals.isEmpty {
+                let near = Solid.Site(point, scale: scale).near
+                if let original = originals[Solid.Arrangement.Place(near: near, point: point)] { return original }
+            }
             let divisor = point.w << shift
             return Point(
                 x: Rational.approximation(of: point.x, over: divisor, as: Scalar.self),
@@ -113,19 +153,25 @@
             return found
         }
 
-        private func weights(_ exact: Solid.Triple, on number: Int) -> [Rational] {
+        private func weights(_ point: Solid.Homogeneous, on number: Int) -> [Scalar] {
             let facet = arrangement.facets[number]
+            let corners = [facet.corners.x, facet.corners.y, facet.corners.z].map { arrangement.sites[$0].point }
+            if let corner = corners.firstIndex(where: { $0.w == point.w && $0.isSamePoint(as: point) }) {
+                return corners.indices.map { $0 == corner ? 1 : 0 }
+            }
             let flat = arrangement.flats[facet.flat]
-            let (a, b, c) = (
-                arrangement.sites[facet.corners.x].exact, arrangement.sites[facet.corners.y].exact,
-                arrangement.sites[facet.corners.z].exact
-            )
-            let whole = flat.turn(a, b, c)
-            return [flat.turn(exact, b, c), flat.turn(a, exact, c), flat.turn(a, b, exact)].map { $0.over(whole) }
+            let whole = flat.wholeTurn(corners[0], corners[1], corners[2]) * point.w
+            return corners.indices.map { corner in
+                let turned = corners.indices.map { $0 == corner ? point : corners[$0] }
+                let share = flat.wholeTurn(turned[0], turned[1], turned[2]) * corners[corner].w
+                return whole.isNegative
+                    ? Rational.approximation(of: -share, over: -whole, as: Scalar.self)
+                    : Rational.approximation(of: share, over: whole, as: Scalar.self)
+            }
         }
 
         func mesh(_ shell: Solid.Shell, isCapped: Bool = true) -> Mesh<Point<3, Scalar>> {
-            mesh(shell, isCapped: isCapped, key: { _, _ in 0 }, vertex: { point, _ in position(point) })
+            mesh(shell, isCapped: isCapped, key: { _ in 0 }, vertex: { _, place, _ in place })
         }
 
         func mesh<Result>(
@@ -133,20 +179,20 @@
             isCapped: Bool = true,
             blending vertex: (Mesh<Vertex>.Blend<Scalar>) -> Result
         ) -> Mesh<Result> {
-            mesh(shell, isCapped: isCapped) { _, piece in
+            mesh(shell, isCapped: isCapped) { piece in
                 guard piece.cover < sources.count else { return -1 }
                 let source = sources[piece.cover]
                 return 4 * source.face + (source.surface == .second ? 2 : 0) + (piece.isReversed ? 1 : 0)
-            } vertex: { point, piece in
+            } vertex: { point, place, piece in
                 let isCap = piece.cover >= sources.count
                 let number = isCap ? facet(at: point) : piece.cover
                 let source = sources[number]
                 let vertices = meshes[source.surface == .second ? 1 : 0].vertices
                 return vertex(
                     Mesh<Vertex>.Blend(
-                        position: position(point),
+                        position: place,
                         corners: [vertices[source.vertices.x], vertices[source.vertices.y], vertices[source.vertices.z]],
-                        weights: weights(point.triple, on: number).map { $0.approximation(as: Scalar.self) },
+                        weights: weights(point, on: number),
                         surface: isCap ? .cap : source.surface,
                         face: isCap ? nil : Index(_unchecked: Ordinal(UInt(source.face))),
                         isReversed: piece.isReversed
@@ -158,21 +204,25 @@
         private func mesh<Result>(
             _ shell: Solid.Shell,
             isCapped: Bool,
-            key: (Solid.Homogeneous, Solid.Shell.Piece) -> Int,
-            vertex: (Solid.Homogeneous, Solid.Shell.Piece) -> Result
+            key: (Solid.Shell.Piece) -> Int,
+            vertex: (Solid.Homogeneous, Point<3, Scalar>, Solid.Shell.Piece) -> Result
         ) -> Mesh<Result> {
             var numbers: [SIMD2<Int>: Int] = [:]
+            var places: [Int: Point<3, Scalar>] = [:]
             var vertices: [Result] = []
             var faces: [Polygon<Index<Result>>] = []
             faces.reserveCapacity(shell.pieces.count)
             for piece in shell.pieces where isCapped || piece.cover < sources.count {
+                let kind = key(piece)
                 let corners = piece.corners.map { corner -> Index<Result> in
-                    guard let exact = shell.positions[corner] else { preconditionFailure("Each corner has a position") }
-                    let name = SIMD2(corner, key(exact, piece))
+                    let name = SIMD2(corner, kind)
                     let number = numbers[name] ?? vertices.count
                     if number == vertices.count {
+                        guard let exact = shell.positions[corner] else { preconditionFailure("Each corner has a position") }
+                        let place = places[corner] ?? position(exact)
+                        places[corner] = place
                         numbers[name] = number
-                        vertices.append(vertex(exact, piece))
+                        vertices.append(vertex(exact, place, piece))
                     }
                     return Index(_unchecked: Ordinal(UInt(number)))
                 }

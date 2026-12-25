@@ -4,6 +4,7 @@
             let sites: [Site]
             let flat: Flat
             var apex: [Edge: Int] = [:]
+            var neighbour: [Int: Int] = [:]
         }
     }
 
@@ -26,6 +27,9 @@
             apex[Solid.Edge(a, b)] = c
             apex[Solid.Edge(b, c)] = a
             apex[Solid.Edge(c, a)] = b
+            neighbour[a] = b
+            neighbour[b] = c
+            neighbour[c] = a
         }
 
         private mutating func remove(_ a: Int, _ b: Int, _ c: Int) {
@@ -65,8 +69,39 @@
                 && turn(other.start, other.end, one.start) * turn(other.start, other.end, one.end) < 0
         }
 
+        private func crossed(by edge: Solid.Edge) -> [Solid.Edge]? {
+            guard var side = opposite(edge) else { return nil }
+            var found = [side.undirected]
+            while let top = apex[side.reversed] {
+                guard top != edge.end else { return found.sorted() }
+                let turned = turn(edge.start, edge.end, top)
+                guard turned != 0, found.count < apex.count else { return nil }
+                side = turned == turn(edge.start, edge.end, side.start) ? Solid.Edge(top, side.end) : Solid.Edge(side.start, top)
+                found.append(side.undirected)
+            }
+            return nil
+        }
+
+        private func opposite(_ edge: Solid.Edge) -> Solid.Edge? {
+            guard let first = neighbour[edge.start] else { return nil }
+            var next = first
+            while let top = apex[Solid.Edge(edge.start, next)] {
+                let side = Solid.Edge(next, top)
+                if crosses(side, edge) { return side }
+                next = top
+                if next == first { return nil }
+            }
+            next = first
+            while let top = apex[Solid.Edge(next, edge.start)] {
+                let side = Solid.Edge(top, next)
+                if crosses(side, edge) { return side }
+                next = top
+            }
+            return nil
+        }
+
         private mutating func force(_ edge: Solid.Edge) {
-            var waiting = apex.keys.filter { $0.start < $0.end && crosses($0, edge) }.sorted()
+            var waiting = crossed(by: edge) ?? apex.keys.filter { $0.start < $0.end && crosses($0, edge) }.sorted()
             var position = 0
             while position < waiting.count {
                 let (a, b) = (waiting[position].start, waiting[position].end)

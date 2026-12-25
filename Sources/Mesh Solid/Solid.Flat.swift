@@ -54,32 +54,31 @@
             }
         }
 
-        func turn(_ a: Solid.Triple, _ b: Solid.Triple, _ c: Solid.Triple) -> Rational {
-            let value = (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u])
-            return up > 0 ? value : -value
-        }
-
         func turn(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Int {
             let along = b.near - a.near
             let across = c.near - a.near
             return Solid.direction(Double(up) * (along[u] * across[v] - along[v] * across[u])) {
-                a.incidences.areCollinear(with: b.incidences, and: c.incidences, in: number) ? 0 : turning(a, b, c).sign
+                a.incidences.areCollinear(with: b.incidences, and: c.incidences, in: number) ? 0 : turning(a.point, b.point, c.point).sign
             }
         }
 
-        func wholeTurn(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Integer { turning(a, b, c).value }
+        func wholeTurn(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Integer { wholeTurn(a.point, b.point, c.point) }
 
-        private func turning(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Integer.Sum {
+        func wholeTurn(_ a: Solid.Homogeneous, _ b: Solid.Homogeneous, _ c: Solid.Homogeneous) -> Integer {
+            turning(a, b, c).value
+        }
+
+        private func turning(_ a: Solid.Homogeneous, _ b: Solid.Homogeneous, _ c: Solid.Homogeneous) -> Integer.Sum {
             var sum = Integer.Sum()
-            func add(_ weight: Integer, _ one: Solid.Site, _ other: Solid.Site) {
+            func add(_ weight: Integer, _ one: Solid.Homogeneous, _ other: Solid.Homogeneous) {
                 var minor = Integer.Sum()
-                minor.add(one.point[u], other.point[v])
-                minor.subtract(one.point[v], other.point[u])
+                minor.add(one[u], other[v])
+                minor.subtract(one[v], other[u])
                 if up > 0 { sum.add(weight, minor.value) } else { sum.subtract(weight, minor.value) }
             }
-            add(a.point.w, b, c)
-            add(b.point.w, c, a)
-            add(c.point.w, a, b)
+            add(a.w, b, c)
+            add(b.w, c, a)
+            add(c.w, a, b)
             return sum
         }
 

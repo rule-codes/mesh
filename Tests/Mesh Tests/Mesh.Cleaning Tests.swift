@@ -73,3 +73,16 @@ extension `Mesh.Cleaning Tests` {
         #expect(cleaned.faces.count == 6 && cleaned.isWatertight)
     }
 }
+
+extension `Mesh.Cleaning Tests` {
+    @Test
+    func `faces on both sides of a slit are not joined into one that folds back`() throws {
+        let places = [(0.0, 0.0), (1, 0), (1, 1), (1, 2), (0, 2), (1, 0), (2, 0), (2, 2)].map { Space(x: $0.0, y: $0.1, z: 0) }
+        let faces = [[0, 1, 2, 3, 4], [5, 6, 7, 3, 2]].map { face in
+            let corners = face.map { Index<Space>(_unchecked: Ordinal(UInt($0))) }
+            return Polygon(corners[0], corners[1], corners[2], remaining: Array(corners.dropFirst(3)))
+        }
+        let joined = try Mesh(vertices: places, faces: faces).joined(within: 1e-9)
+        #expect(joined.faces.map { $0.vertices.count } == [5, 5])
+    }
+}

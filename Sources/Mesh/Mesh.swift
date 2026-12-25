@@ -856,7 +856,9 @@ extension Mesh {
                 let b = points[loop[(corner + 1) % loop.count]].coordinates
                 let c = points[loop[(corner + 2) % loop.count]].coordinates
                 let along = b - a
-                guard along.cross(c - b).dot(normals[into]) >= -limit * along.length else { return nil }
+                let turn = along.cross(c - b).dot(normals[into])
+                guard turn >= -limit * along.length else { return nil }
+                guard turn > limit * along.length || along.dot(c - b) >= 0 else { return nil }
             }
             return loop
         }
