@@ -127,7 +127,7 @@
 
         private mutating func cut(_ facet: Solid.Facet, by other: Solid.Facet) {
             guard Solid.shared(facet.ring, other.ring) < 2 else { return }
-            let sides = SIMD3(0, 1, 2).mapped { flats[facet.flat].side(sites[other.ring[$0]]) }
+            let sides = Solid.mapped(SIMD3(0, 1, 2)) { flats[facet.flat].side(sites[other.ring[$0]]) }
             guard sides.min() <= 0, sides.max() >= 0 else { return }
             var ends: [Int] = []
             for corner in 0..<3 {
@@ -192,7 +192,7 @@
             func isBeside(_ ring: SIMD3<Int>, _ other: SIMD3<Int>) -> Bool? {
                 var isApart = false
                 for edge in Solid.edges(ring) {
-                    let turns = SIMD3(0, 1, 2).mapped { corner in
+                    let turns = Solid.mapped(SIMD3(0, 1, 2)) { corner in
                         let point = other[corner]
                         return point == edge.start || point == edge.end ? 0 : flat.turn(sites[edge.start], sites[edge.end], sites[point])
                     }
@@ -279,15 +279,15 @@
     }
 
     extension Solid {
+        static func mapped(_ ring: SIMD3<Int>, _ transform: (Int) -> Int) -> SIMD3<Int> {
+            SIMD3(transform(ring.x), transform(ring.y), transform(ring.z))
+        }
+
         static func edges(_ ring: SIMD3<Int>) -> [Edge] { [Edge(ring.x, ring.y), Edge(ring.y, ring.z), Edge(ring.z, ring.x)] }
 
         static func shared(_ one: SIMD3<Int>, _ other: SIMD3<Int>) -> Int {
             (0..<3).count { one[$0] == other.x || one[$0] == other.y || one[$0] == other.z }
         }
-    }
-
-    extension SIMD3 where Scalar == Int {
-        func mapped(_ transform: (Int) -> Int) -> Self { Self(transform(x), transform(y), transform(z)) }
     }
 
     extension Solid.Arrangement {

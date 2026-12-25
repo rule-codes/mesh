@@ -110,7 +110,7 @@
                 }
                 for (second, third) in zip(corners.dropFirst(), corners.dropFirst(2)) {
                     let vertices = SIMD3(corners[0], second, third)
-                    let ring = vertices.mapped { sites[$0] }
+                    let ring = Solid.mapped(vertices) { sites[$0] }
                     guard ring.x != ring.y, ring.y != ring.z, ring.z != ring.x else { continue }
                     guard arrangement.add(ring, solid: solid, on: keys[number]) else { continue }
                     sources.append((vertices, solid == 0 ? .first : .second, number))
