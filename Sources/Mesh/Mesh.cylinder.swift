@@ -93,8 +93,23 @@ extension Mesh {
                 guard before == Vector(repeating: 0) || before.dot(after) > 0 else { throw .crossesItself }
             }
         }
-        guard try !Contact(moved).exists(isCancelled: isCancelled) else { throw .crossesItself }
-        return moved
+        let places = moved.vertices.map(\.coordinates)
+        let mended = Self(
+            validated: moved.vertices,
+            faces: faces.map { face in
+                guard let ring = Contact<Scalar>.recut(face.vertices.map { Int(bitPattern: $0) }, places) else {
+                    return face
+                }
+                return Polygon(
+                    Self.index(ring[0]),
+                    Self.index(ring[1]),
+                    Self.index(ring[2]),
+                    remaining: ring.dropFirst(3).map(Self.index)
+                )
+            }
+        )
+        guard try !Contact(mended).exists(isCancelled: isCancelled) else { throw .crossesItself }
+        return mended
     }
 }
 

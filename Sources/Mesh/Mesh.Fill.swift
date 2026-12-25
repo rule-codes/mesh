@@ -88,6 +88,12 @@ extension Mesh {
             self.loops = loops
             try validate()
         }
+
+        @inlinable
+        init(points: [Plane], loops: [[Int]]) {
+            self.points = points
+            self.loops = loops
+        }
     }
 }
 
@@ -216,7 +222,11 @@ extension Mesh.Fill {
 
     @inlinable
     func triangles() throws(Mesh.Error) -> [(Int, Int, Int)] {
-        let ring = try bridged()
+        try ears(of: bridged())
+    }
+
+    @inlinable
+    func ears(of ring: [Int]) throws(Mesh.Error) -> [(Int, Int, Int)] {
         let count = ring.count
         var made: [(Int, Int, Int)] = []
         made.reserveCapacity(count)

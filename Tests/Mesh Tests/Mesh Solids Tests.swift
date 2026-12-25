@@ -354,6 +354,59 @@ extension `Mesh Solids Tests` {
         #expect(throws: Mesh<Space>.Error.notWatertight) { try open.offset(by: 0.1) }
     }
 
+    static func prism(_ outline: [(Double, Double)], cap ring: [Int]) throws -> Mesh<Space> {
+        let count = outline.count
+        func face(_ ring: [Int]) -> Polygon<Index<Space>> {
+            let ring = ring.map { Index<Space>(_unchecked: Ordinal(UInt($0))) }
+            return Polygon(ring[0], ring[1], ring[2], remaining: Array(ring.dropFirst(3)))
+        }
+        let sides = Array(zip(ring, ring.dropFirst() + ring.prefix(1)))
+        let walls = sides.filter { side in !sides.contains { $0 == (side.1, side.0) } }
+        return try Mesh(
+            vertices: [0.0, 1.0].flatMap { z in outline.map { Point(x: $0.0, y: $0.1, z: z) } },
+            faces: [face(ring.reversed()), face(ring.map { $0 + count })]
+                + walls.map { face([$0, $1, $1 + count, $0 + count]) }
+        )
+    }
+
+    @Test
+    func `Moving faces makes the cut to a hole anew where the outline moves across it`() throws {
+        let outline: [(Double, Double)] = [
+            (0, 0), (4, 0), (5, 3), (6, 0), (10, 0), (10, 10), (0, 10), (6, 4), (6, 6), (8, 6), (8, 4),
+        ]
+        let short = try Self.prism(outline, cap: [0, 1, 2, 3, 4, 5, 6, 0, 7, 8, 9, 10, 7])
+        let long = try Self.prism(outline, cap: [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 7, 8, 6])
+        let (moved, plain) = (try short.offset(by: -0.25), try long.offset(by: -0.25))
+        #expect(plain.faces == long.faces)
+        #expect(moved.faces.dropFirst(2) == short.faces.dropFirst(2))
+        #expect(moved.faces[0] != short.faces[0] && moved.faces[1] != short.faces[1])
+        #expect(moved.vertices == plain.vertices)
+        #expect(moved.isWatertight)
+        #expect(abs(try Self.volume(moved) - Self.volume(plain)) < 1e-9)
+        #expect(try moved.offset(by: 0.0) == moved)
+    }
+
+    @Test(arguments: [
+        ([(0, 0), (3, 0), (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3)], [0, 1, 2, 3, 4, 5, 6, 7], [7, 16.875, 1.625]),
+        (
+            [(0, 0), (4, 0), (4, 4), (0, 4), (1, 1), (1, 3), (3, 3), (3, 1)], [0, 1, 2, 3, 0, 4, 5, 6, 7, 4],
+            [12, 27, 3]
+        ),
+    ])
+    func `Moving faces with an inward corner or a hole does not take them to cross`(
+        outline: [(Double, Double)],
+        cap: [Int],
+        volumes: [Double]
+    ) throws {
+        for turn in cap.indices {
+            let solid = try Self.prism(outline, cap: Array(cap[turn...] + cap[..<turn]))
+            for (distance, volume) in zip([0, 0.25, -0.25], volumes) {
+                #expect(abs(try Self.volume(solid.offset(by: distance)) - volume) < 1e-9)
+            }
+            #expect(throws: Mesh<Space>.Error.crossesItself) { try solid.offset(by: 1.1) }
+        }
+    }
+
     @Test
     func `Single precision solids far from the origin are not taken to cross themselves`() throws {
         typealias Coarse = Point<3, Float>

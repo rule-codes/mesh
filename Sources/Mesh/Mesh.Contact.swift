@@ -11,14 +11,13 @@ extension Mesh {
             let points = mesh.vertices.map { $0.coordinates }
             self.points = points
             self.triangles = mesh.faces.enumerated().flatMap { number, face -> [Triangle] in
-                let corners = face.vertices.map { Int(bitPattern: $0) }
-                return zip(corners.dropFirst(), corners.dropFirst(2)).compactMap { second, third -> Triangle? in
-                    let trio = [points[corners[0]], points[second], points[third]]
+                Self.cuts(face.vertices.map { Int(bitPattern: $0) }, points).compactMap { corners -> Triangle? in
+                    let trio = corners.map { points[$0] }
                     let normal = Mesh<Point<3, Scalar>>.unit((trio[1] - trio[0]).cross(trio[2] - trio[0]))
                     guard normal != Vector(repeating: 0) else { return nil }
                     return (
                         face: number,
-                        corners: [corners[0], second, third],
+                        corners: corners,
                         normal: normal,
                         lower: Self.bound(trio, Swift.min),
                         upper: Self.bound(trio, Swift.max)
@@ -39,6 +38,81 @@ extension Mesh.Contact {
     static func bound(_ all: [Space], _ pick: (Scalar, Scalar) -> Scalar) -> Space {
         all.dropFirst().reduce(all[0]) {
             Vector(x: pick($0.x, $1.x), y: pick($0.y, $1.y), z: pick($0.z, $1.z))
+        }
+    }
+
+    @inlinable
+    static func cuts(_ face: [Int], _ points: [Space]) -> [[Int]] {
+        let fan = zip(face.dropFirst(), face.dropFirst(2)).map { [face[0], $0, $1] }
+        guard fan.count > 1 else { return fan }
+        let normals = fan.map { (points[$0[1]] - points[$0[0]]).cross(points[$0[2]] - points[$0[0]]) }
+        let normal = normals.dropFirst().reduce(normals[0], +)
+        guard normals.contains(where: { $0.dot(normal) < 0 }) else { return fan }
+        let (ring, order) = laid(face, points, normal)
+        guard let ears = ears(ring, order) else { return fan }
+        return ears.map { ear in
+            order[0] == 0 ? [face[ear.0], face[ear.1], face[ear.2]] : [face[ear.2], face[ear.1], face[ear.0]]
+        }
+    }
+
+    @inlinable
+    static func ears(_ ring: [Point<2, Scalar>], _ order: [Int]) -> [(Int, Int, Int)]? {
+        do throws(Mesh.Error) {
+            return try Mesh.Fill(points: ring, loops: [order]).ears(of: order)
+        } catch {
+            return nil
+        }
+    }
+
+    @inlinable
+    static func laid(
+        _ face: [Int],
+        _ points: [Space],
+        _ normal: Space
+    ) -> (ring: [Point<2, Scalar>], order: [Int]) {
+        let (x, y, z) = (abs(normal.x), abs(normal.y), abs(normal.z))
+        let facing = x >= y && x >= z ? normal.x : y >= z ? normal.y : normal.z
+        return (face.map { flat(points[$0], normal) }, facing > 0 ? Array(face.indices) : face.indices.reversed())
+    }
+
+    @inlinable
+    static func recut(_ face: [Int], _ points: [Space]) -> [Int]? {
+        let sides = zip(face, face.dropFirst() + face.prefix(1)).map { SIMD2($0, $1) }
+        let known = Set(sides)
+        guard sides.contains(where: { known.contains(SIMD2($0.y, $0.x)) }) else { return nil }
+        let normal = zip(face.dropFirst(), face.dropFirst(2)).reduce(Space(repeating: 0)) { sum, edge in
+            sum + (points[edge.0] - points[face[0]]).cross(points[edge.1] - points[face[0]])
+        }
+        let (ring, order) = laid(face, points, normal)
+        guard ears(ring, order) == nil else { return nil }
+        var next: [Int: Int] = [:]
+        for (here, there) in zip(order, order.dropFirst() + order.prefix(1))
+        where !(known.contains(SIMD2(face[there], face[here])) && known.contains(SIMD2(face[here], face[there]))) {
+            guard next.updateValue(there, forKey: face[here]) == nil else { return nil }
+        }
+        var loops: [[Int]] = []
+        loops.reserveCapacity(order.count - next.count)
+        for start in order {
+            var loop: [Int] = []
+            var here = face[start]
+            while let there = next.removeValue(forKey: here) {
+                loop.append(there)
+                here = face[there]
+            }
+            if loop.count > 2 { loops.append(loop) }
+        }
+        let areas = loops.map { loop in
+            zip(loop.dropFirst(), loop.dropFirst(2)).reduce(Scalar(0)) { sum, edge in
+                sum + Mesh.Fill<Scalar>.side(ring[loop[0]], ring[edge.0], ring[edge.1])
+            }
+        }
+        guard areas.count(where: { $0 > 0 }) == 1, let outer = areas.firstIndex(where: { $0 > 0 }) else { return nil }
+        loops.swapAt(0, outer)
+        do throws(Mesh.Error) {
+            let mended = try Mesh.Fill(points: ring, loops: loops).bridged()
+            return (order[0] == 0 ? mended : mended.reversed()).map { face[$0] }
+        } catch {
+            return nil
         }
     }
 
@@ -91,9 +165,9 @@ extension Mesh.Contact {
     func pierces(_ start: Space, _ end: Space, _ triangle: Triangle) -> Bool {
         let origin = points[triangle.corners[0]]
         let (from, to) = ((start - origin).dot(triangle.normal), (end - origin).dot(triangle.normal))
-        let trio = triangle.corners.map { flat(points[$0], triangle.normal) }
+        let trio = triangle.corners.map { Self.flat(points[$0], triangle.normal) }
         if abs(from) <= slack, abs(to) <= slack {
-            let (p, q) = (flat(start, triangle.normal), flat(end, triangle.normal))
+            let (p, q) = (Self.flat(start, triangle.normal), Self.flat(end, triangle.normal))
             return Mesh.Fill<Scalar>.covers(trio[0], trio[1], trio[2], p)
                 || Mesh.Fill<Scalar>.meet(p, q, trio[0], trio[1])
                 || Mesh.Fill<Scalar>.meet(p, q, trio[1], trio[2])
@@ -102,11 +176,11 @@ extension Mesh.Contact {
         guard !(from > slack && to > slack), !(from < -slack && to < -slack) else { return false }
         let share = Swift.min(Swift.max(from / (from - to), 0), 1)
         let point = start + (end - start).scaled(by: share)
-        return Mesh.Fill<Scalar>.covers(trio[0], trio[1], trio[2], flat(point, triangle.normal))
+        return Mesh.Fill<Scalar>.covers(trio[0], trio[1], trio[2], Self.flat(point, triangle.normal))
     }
 
     @inlinable
-    func flat(_ point: Space, _ normal: Space) -> Point<2, Scalar> {
+    static func flat(_ point: Space, _ normal: Space) -> Point<2, Scalar> {
         let (x, y, z) = (abs(normal.x), abs(normal.y), abs(normal.z))
         if x >= y && x >= z { return Point(x: point.y, y: point.z) }
         return y >= z ? Point(x: point.z, y: point.x) : Point(x: point.x, y: point.y)
