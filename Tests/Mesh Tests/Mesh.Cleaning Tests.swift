@@ -34,6 +34,38 @@ extension `Mesh.Cleaning Tests` {
     }
 
     @Test
+    func `a needle across a seam of two vertices at one place gets a corner there, and the surface stays closed`() throws {
+        let vertices: [Space] = [
+            Point(x: 0, y: 0, z: 0), Point(x: 1, y: 0, z: 0), Point(x: 0, y: 1, z: 0), Point(x: 0, y: 0, z: 1),
+            Point(x: 0.5, y: 1e-12, z: 0), Point(x: 0, y: 0, z: 0), Point(x: 1, y: 0, z: 0),
+        ]
+        let faces = [[0, 2, 4], [4, 2, 1], [0, 4, 1], [5, 6, 3], [1, 2, 3], [2, 0, 3]].map { face in
+            let corners = face.map { Index<Space>(_unchecked: Ordinal(UInt($0))) }
+            return Polygon(corners[0], corners[1], corners[2])
+        }
+        let cleaned = try Mesh(vertices: vertices, faces: faces).cleaned(within: 1e-8)
+        #expect(cleaned.faces.count == 6)
+        let joined = try cleaned.welded(within: 1e-15)
+        #expect(joined.isWatertight && joined.disagreeing.isEmpty)
+        #expect(cleaned.vertices.filter { $0 == Point(x: 0.5, y: 1e-12, z: 0) }.count == 2)
+    }
+
+    @Test
+    func `a needle on an open boundary, with no face across its longest side, is removed`() throws {
+        let vertices: [Space] = [
+            Point(x: 0, y: 0, z: 0), Point(x: 1, y: 0, z: 0), Point(x: 0.5, y: 1e-12, z: 0),
+            Point(x: 0, y: 0, z: 1), Point(x: 1, y: 0, z: 1), Point(x: 0, y: 1, z: 1),
+        ]
+        let faces = [[0, 1, 2], [3, 4, 5]].map { face in
+            let corners = face.map { Index<Space>(_unchecked: Ordinal(UInt($0))) }
+            return Polygon(corners[0], corners[1], corners[2])
+        }
+        let cleaned = try Mesh(vertices: vertices, faces: faces).cleaned(within: 1e-8)
+        #expect(cleaned.faces.count == 1)
+        #expect(cleaned.vertices.allSatisfy { $0.z == 1 })
+    }
+
+    @Test
     func `faces that are already sound stay as they were`() throws {
         let box = Mesh<Space>.box(lower: Point(x: 0, y: 0, z: 0), upper: Point(x: 1, y: 1, z: 1))
         let cleaned = try box.cleaned(within: 1e-8)

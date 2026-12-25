@@ -17,8 +17,6 @@
     }
 
     extension Solid.Whole {
-        subscript(axis: Int) -> Integer { axis == 0 ? x : axis == 1 ? y : z }
-
         func dot(_ other: Self) -> Integer { x * other.x + y * other.y + z * other.z }
 
         func cross(_ other: Self) -> Self {

@@ -375,5 +375,29 @@
                 #expect(try one.union(tilted(other)).isWatertight)
             }
         }
+
+        @Test
+        func `solids that touch along an edge between two ends they share add up to one closed surface`() throws {
+            let below = Self.box(0, 0, -1, 2, 2, 1)
+            let above = Self.box(0, 0, 1, 2, 2, 1)
+            let union = try below.union(above).union(Self.cube(0, 0, 0)).union(Self.cube(1, 1, 0))
+            #expect(Self.isNear(try union.volume(), 10))
+            #expect(union.isWatertight && union.disagreeing.isEmpty)
+        }
+
+        @Test
+        func `a solid with faces parallel to the first ray that asks which side is inside keeps its volume`() throws {
+            let way = Space(x: -333.0 / 512, y: 170.0 / 512, z: 207.0 / 512)
+            let base: [Space] = [Point(x: 0, y: 0, z: 0), Point(x: 1, y: 0, z: 0), Point(x: 1, y: 1, z: 0), Point(x: 0, y: 1, z: 0)]
+            let vertices = base + base.map { Point(x: $0.x + way.x, y: $0.y + way.y, z: $0.z + way.z) }
+            let faces = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [0, 3, 2, 1], [4, 5, 6, 7]].map { face in
+                let corners = face.map { Index<Space>(_unchecked: Ordinal(UInt($0))) }
+                return Polygon(corners[0], corners[1], corners[2], remaining: [corners[3]])
+            }
+            let prism = try Mesh(vertices: vertices, faces: faces)
+            let union = try prism.union(Self.cube(5, 5, 5))
+            #expect(Self.isNear(try union.volume(), 207.0 / 512 + 1))
+            #expect(union.isWatertight)
+        }
     }
 #endif

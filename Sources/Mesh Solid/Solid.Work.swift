@@ -67,8 +67,10 @@
                 let corners = face.vertices.map { Int(bitPattern: $0) }
                 for (start, end) in zip(corners, corners.dropFirst() + corners.prefix(1)) where sites[start] != sites[end] {
                     let edge = Solid.Edge(sites[start], sites[end])
-                    balance[edge.undirected, default: (0, 0)].uses += 1
-                    balance[edge.undirected, default: (0, 0)].sum += edge == edge.undirected ? 1 : -1
+                    var counted = balance[edge.undirected, default: (0, 0)]
+                    counted.uses += 1
+                    counted.sum += edge == edge.undirected ? 1 : -1
+                    balance[edge.undirected] = counted
                 }
                 for (second, third) in zip(corners.dropFirst(), corners.dropFirst(2)) {
                     let vertices = SIMD3(corners[0], second, third)
