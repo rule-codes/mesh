@@ -81,6 +81,21 @@ extension `Mesh Solids Tests` {
         #expect(Self.area(flat) == 7)
     }
 
+    @Test
+    func `A strip with a point at each step is filled with triangles no longer than a step's diagonal`() throws {
+        let below: [Plane] = (0...12).map { Point(x: Double($0), y: 0) }
+        let above: [Plane] = (0...12).map { Point(x: Double(12 - $0), y: 1) }
+        let flat = try Mesh(filling: Polygon(vertices: below + above))
+        #expect(flat.faces.count == 24)
+        #expect(abs(Self.area(flat) - 12) < 1e-12)
+        for face in 0..<24 {
+            let corners = flat.faces[face].vertices.map { flat.vertices[Int(bitPattern: $0)] }
+            for (one, two) in zip(corners, corners.dropFirst() + corners.prefix(1)) {
+                #expect(one.distance(to: two) < 1.5)
+            }
+        }
+    }
+
     @Test(arguments: 1...40)
     func `A jagged outline with a jagged hole fills without a gap`(seed: Int) throws {
         func jagged(_ count: Int, _ low: Double, _ high: Double, _ salt: Int) throws -> Polygon<Plane> {

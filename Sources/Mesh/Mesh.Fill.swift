@@ -216,36 +216,62 @@ extension Mesh.Fill {
 
     @inlinable
     func triangles() throws(Mesh.Error) -> [(Int, Int, Int)] {
-        var ring = try bridged()
+        let ring = try bridged()
+        let count = ring.count
         var made: [(Int, Int, Int)] = []
-        made.reserveCapacity(ring.count)
-        var position = 0
-        var refused = 0
-        while ring.count > 3 {
-            guard refused < ring.count else { throw .outlineCrossesItself }
-            position %= ring.count
-            let ear = (ring[(position + ring.count - 1) % ring.count], ring[position], ring[(position + 1) % ring.count])
-            if isEar(ear, of: ring) {
-                made.append(ear)
-                ring.remove(at: position)
-                refused = 0
-            } else {
-                refused += 1
+        made.reserveCapacity(count)
+        var next = ring.indices.map { ($0 + 1) % count }
+        var previous = ring.indices.map { ($0 + count - 1) % count }
+        var left = Array(ring.indices)
+        var scores = ring.indices.map { score(ring[previous[$0]], ring[$0], ring[next[$0]]) }
+        var blockers = [Int?](repeating: nil, count: count)
+        while left.count > 3 {
+            var best: Int?
+            for position in left where blockers[position] == nil && scores[position] > 0 {
+                guard let held = best else {
+                    best = position
+                    continue
+                }
+                if scores[position] - scores[held] > scores[held] * Scalar.ulpOfOne.squareRoot() { best = position }
             }
-            position += 1
+            guard let position = best else { throw .outlineCrossesItself }
+            let (before, after) = (previous[position], next[position])
+            let ear = (ring[before], ring[position], ring[after])
+            if let blocker = left.first(where: { isInside(ring[$0], ear) }) {
+                blockers[position] = blocker
+                continue
+            }
+            made.append(ear)
+            (next[before], previous[after]) = (after, before)
+            left.removeAll { $0 == position }
+            for other in left where blockers[other] == position { blockers[other] = nil }
+            for side in [before, after] {
+                scores[side] = score(ring[previous[side]], ring[side], ring[next[side]])
+                blockers[side] = nil
+            }
         }
-        guard Self.side(points[ring[0]], points[ring[1]], points[ring[2]]) > 0 else { throw .outlineCrossesItself }
-        made.append((ring[0], ring[1], ring[2]))
+        let last = (ring[left[0]], ring[left[1]], ring[left[2]])
+        guard score(last.0, last.1, last.2) > 0 else { throw .outlineCrossesItself }
+        made.append(last)
         return made
     }
 
     @inlinable
-    func isEar(_ ear: (Int, Int, Int), of ring: [Int]) -> Bool {
-        let (a, b, c) = (points[ear.0], points[ear.1], points[ear.2])
-        guard Self.side(a, b, c) > 0 else { return false }
-        return ring.allSatisfy { index in
-            let point = points[index]
-            return point == a || point == b || point == c || !Self.covers(a, b, c, point)
+    func score(_ first: Int, _ second: Int, _ third: Int) -> Scalar {
+        let (a, b, c) = (points[first], points[second], points[third])
+        let area = Self.side(a, b, c)
+        guard area > 0 else { return 0 }
+        func square(_ one: Plane, _ two: Plane) -> Scalar {
+            let (x, y) = (two.x - one.x, two.y - one.y)
+            return x * x + y * y
         }
+        return area / (square(a, b) + square(b, c) + square(c, a))
+    }
+
+    @inlinable
+    func isInside(_ index: Int, _ ear: (Int, Int, Int)) -> Bool {
+        let (a, b, c) = (points[ear.0], points[ear.1], points[ear.2])
+        let point = points[index]
+        return point != a && point != b && point != c && Self.covers(a, b, c, point)
     }
 }
