@@ -43,12 +43,13 @@ extension Mesh.Contact {
     }
 
     @inlinable
-    var exists: Bool {
+    func exists(isCancelled: () -> Bool = { false }) throws(Mesh.Error) -> Bool {
         guard !triangles.isEmpty else { return false }
         let size = Self.bound(triangles.map(\.upper), Swift.max) - Self.bound(triangles.map(\.lower), Swift.min)
         let axis: Ordinal = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2
         let sorted = triangles.sorted { $0.lower[axis] < $1.lower[axis] }
         for (position, one) in sorted.enumerated() {
+            if position.isMultiple(of: 256), isCancelled() { throw .cancelled }
             for other in sorted[(position + 1)...] {
                 guard other.lower[axis] <= one.upper[axis] else { break }
                 guard one.face != other.face,

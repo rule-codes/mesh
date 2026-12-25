@@ -332,6 +332,19 @@ extension `Mesh Solids Tests` {
     }
 
     @Test
+    func `Moving the faces of a surface stops when it is cancelled`() {
+        let sphere = Mesh<Space>.sphere(radius: 2, divisions: 6)
+        var asked = 0
+        #expect(throws: Mesh<Space>.Error.cancelled) {
+            try sphere.offset(by: 0.5) {
+                asked += 1
+                return asked == 2
+            }
+        }
+        #expect(asked == 2)
+    }
+
+    @Test
     func `Moving faces across a gap or of an open surface is refused`() throws {
         let outline: [Plane] = [(0, 0), (3, 0), (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3)].map { Point(x: $0.0, y: $0.1) }
         let clip = try Mesh(raising: Mesh(filling: Polygon(vertices: outline)), from: 0, to: 1)

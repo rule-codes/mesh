@@ -69,7 +69,8 @@ extension Mesh {
 
     @inlinable
     public func offset<Scalar: BinaryFloatingPoint>(
-        by distance: Scalar
+        by distance: Scalar,
+        isCancelled: () -> Bool = { false }
     ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
         guard distance.isFinite else { throw .withoutExtent }
         guard isWatertight else { throw .notWatertight }
@@ -92,7 +93,7 @@ extension Mesh {
                 guard before == Vector(repeating: 0) || before.dot(after) > 0 else { throw .crossesItself }
             }
         }
-        guard !Contact(moved).exists else { throw .crossesItself }
+        guard try !Contact(moved).exists(isCancelled: isCancelled) else { throw .crossesItself }
         return moved
     }
 }
@@ -270,7 +271,7 @@ extension Mesh {
     @inlinable
     internal func solid<Scalar: BinaryFloatingPoint>() throws(Error) -> Self where Vertex == Point<3, Scalar> {
         guard isWatertight, disagreeing.isEmpty else { throw .branchingEdge }
-        guard !Contact(self).exists else { throw .crossesItself }
+        guard try !Contact(self).exists() else { throw .crossesItself }
         var renamed = [Int?](repeating: nil, count: vertices.count)
         for face in faces {
             for corner in face.vertices { renamed[Int(bitPattern: corner)] = 0 }
