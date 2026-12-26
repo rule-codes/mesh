@@ -17,7 +17,12 @@
             let surface = placed.isWatertight ? placed : placed.welded
             guard surface.isWatertight else { throw .notWatertight }
             guard surface.disagreeing.isEmpty else { throw .windingsDisagree }
-            if distance > 0, surface.isWithin(width: 2 * distance) {
+            func isAllSwept() -> Bool {
+                Solid.Depth(of: surface).isShallower(than: Double(distance)) { point in
+                    enclosure.contains(Point(x: Scalar(point.x), y: Scalar(point.y), z: Scalar(point.z)))
+                }
+            }
+            if distance > 0, surface.isWithin(width: 2 * distance) || isAllSwept() {
                 return (try Self([], at: [], within: 0), Solid.Shell())
             }
             let level = surface.leveled() ?? (surface, Array(surface.faces.indices))

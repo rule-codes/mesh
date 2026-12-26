@@ -38,6 +38,12 @@
             return Self(carriers: short.carriers.filter(long.contains))
         }
 
+        func sharesPlane(with second: Self, _ third: Self, _ fourth: Self) -> Bool {
+            carriers.contains { carrier in
+                carrier.isMultiple(of: 2) && second.contains(carrier) && third.contains(carrier) && fourth.contains(carrier)
+            }
+        }
+
         func areCollinear(with second: Self, and third: Self, in plane: Int) -> Bool {
             var (one, other) = (0, 0)
             for carrier in carriers where carrier != Self.plane(plane) {

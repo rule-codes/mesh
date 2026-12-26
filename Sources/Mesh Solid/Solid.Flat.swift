@@ -57,7 +57,10 @@
         func turn(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Int {
             let along = b.near - a.near
             let across = c.near - a.near
-            return Solid.direction(Double(up) * (along[u] * across[v] - along[v] * across[u])) {
+            let (first, second) = (along[u] * across[v], along[v] * across[u])
+            let reach = abs(along[u]) + abs(along[v]) + abs(across[u]) + abs(across[v])
+            let bound = reach * 0x1p-50 + (abs(first) + abs(second)) * 0x1p-50 + 0x1p-98
+            return Solid.direction(Double(up) * (first - second), within: Swift.min(bound, Solid.slack)) {
                 a.incidences.areCollinear(with: b.incidences, and: c.incidences, in: number) ? 0 : turning(a.point, b.point, c.point).sign
             }
         }

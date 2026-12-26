@@ -51,7 +51,8 @@ extension Mesh {
     ) -> Int where Vertex == Point<3, Scalar> {
         var turns = 0
         var normal = Vector<3, Scalar>(repeating: 0)
-        for (start, end) in zip(ring, ring.dropFirst() + ring.prefix(1)) {
+        for index in ring.indices {
+            let (start, end) = (ring[index], ring[(index + 1) % ring.count])
             normal += (start - ring[0]).cross(end - ring[0])
             let isRising = end.z > origin.z
             guard (start.z > origin.z) != isRising else { continue }

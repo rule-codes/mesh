@@ -64,6 +64,15 @@
         }
 
         @Test
+        func `an inset farther than any point inside lies from the faces leaves nothing, though the solid is wider`() throws {
+            let cone = Mesh<Space>.cone(radius: 1, height: 1, meridians: 8)
+            for solid in [cone, cone.triangulated.subdivided()] {
+                for distance in [0.42, 0.45] { #expect(try solid.inset(by: distance).faces.isEmpty) }
+                #expect(try solid.inset(by: 0.35).volume() > 0)
+            }
+        }
+
+        @Test
         func `moving the faces outward closes the gap between them`() throws {
             let clip = try Self.prism([(0, 0), (3, 0), (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3)], height: 1)
             try Self.checked(clip.inset(by: -0.6), volume: 4.2 * 4.2 * 2.2)

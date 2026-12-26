@@ -171,12 +171,22 @@
                 let product = one * other
                 return product.x + product.y + product.z
             }
+            func abs(_ way: SIMD3<Double>) -> SIMD3<Double> { pointwiseMax(way, -way) }
+            func span(_ way: SIMD3<Double>) -> Double { abs(way).sum() }
             func turn(_ one: Int, _ other: Int) -> Int {
                 let (a, b) = (ways[one], ways[other])
-                let value =
-                    axis.x * (a.y * b.z - a.z * b.y) + axis.y * (a.z * b.x - a.x * b.z) + axis.z * (a.x * b.y - a.y * b.x)
-                return Solid.direction(value, within: Solid.wide) {
-                    end.point.way(from: start.point)
+                let (first, second) = (
+                    SIMD3(a.y * b.z, a.z * b.x, a.x * b.y), SIMD3(a.z * b.y, a.x * b.z, a.y * b.x)
+                )
+                let value = dot(axis, first - second)
+                let (x, y, z) = (span(axis), span(a), span(b))
+                let terms = abs(first) + abs(second)
+                let bound = (dot(abs(axis), terms) + terms.sum() + x * (y + z)) * 0x1p-48 + (x + y + z) * 0x1p-96
+                return Solid.direction(value, within: Swift.min(bound, Solid.wide)) {
+                    guard one != other,
+                        !start.incidences.sharesPlane(with: end.incidences, apexes[one].incidences, apexes[other].incidences)
+                    else { return 0 }
+                    return end.point.way(from: start.point)
                         .dot(apexes[one].point.way(from: start.point).cross(apexes[other].point.way(from: start.point)))
                         .direction
                 }
@@ -184,7 +194,9 @@
             func ahead(_ one: Int, _ other: Int) -> Int {
                 let (a, b) = (ways[one], ways[other])
                 let value = dot(axis, axis) * dot(a, b) - dot(axis, a) * dot(axis, b)
-                return Solid.direction(value, within: Solid.wide) {
+                let (x, y, z) = (span(axis), span(a), span(b))
+                let bound = (x * x * (y * z + y + z) + x * y * z) * 0x1p-46 + (x + y + z) * 0x1p-96
+                return Solid.direction(value, within: Swift.min(bound, Solid.wide)) {
                     let along = end.point.way(from: start.point)
                     let (a, b) = (apexes[one].point.way(from: start.point), apexes[other].point.way(from: start.point))
                     return (along.dot(along) * a.dot(b) - along.dot(a) * along.dot(b)).direction
