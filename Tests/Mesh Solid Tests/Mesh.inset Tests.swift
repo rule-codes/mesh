@@ -73,6 +73,21 @@
         }
 
         @Test
+        func `corners at zero keep the volume of a join and of its inset`() throws {
+            let height = 0.1
+            for size in [0.3, 0.7, 1.1] {
+                let first = Self.box(-size, -size, 0, 2 * size, 2 * size, height)
+                let turned = try Self.prism([(size, 0), (0, size), (-size, 0), (0, -size)], height: height)
+                let wedge = try Self.prism([(0, 0), (size / 3, -size / 7), (size / 7, size / 3)], height: 2 * height)
+                try Self.checked(first.union(turned), volume: 4 * size * size * height)
+                let both = try turned.union(wedge)
+                let base = 0.5 * (size / 3 * size / 3 + size / 7 * size / 7)
+                try Self.checked(both, volume: (2 * size * size + base) * height)
+                #expect(try both.inset(by: 0.01).isWatertight)
+            }
+        }
+
+        @Test
         func `moving the faces outward closes the gap between them`() throws {
             let clip = try Self.prism([(0, 0), (3, 0), (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3)], height: 1)
             try Self.checked(clip.inset(by: -0.6), volume: 4.2 * 4.2 * 2.2)

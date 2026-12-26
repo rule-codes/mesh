@@ -11,6 +11,8 @@
 
         var planes: some Swift.Sequence<Int> { carriers.lazy.filter { $0.isMultiple(of: 2) }.map { $0 / 2 } }
 
+        var line: Int? { carriers.first { !$0.isMultiple(of: 2) }.map { $0 / 2 } }
+
         func contains(_ carrier: Int) -> Bool {
             var (low, high) = (0, carriers.count)
             while low < high {

@@ -89,15 +89,23 @@
         }
 
         func precedes(_ a: Solid.Site, _ b: Solid.Site) -> Bool {
-            func step(_ axis: Int) -> Int {
-                Solid.direction(b.near[axis] - a.near[axis], or: (b.fine - a.fine).high[axis], within: 0x1p-96) {
-                    let (first, second) = (a.point, b.point)
-                    guard first.w == second.w else { return (second[axis] * first.w - first[axis] * second.w).direction }
-                    return first[axis] == second[axis] ? 0 : (second[axis] - first[axis]).direction
-                }
+            let first = step(u, from: a, to: b)
+            return first != 0 ? first > 0 : step(v, from: a, to: b) > 0
+        }
+
+        func precedes(_ a: Solid.Site, _ b: Solid.Site, from start: Solid.Site, to end: Solid.Site) -> Bool {
+            let way = end.near - start.near
+            let axis = abs(way[u]) >= abs(way[v]) ? u : v
+            let ahead = step(axis, from: start, to: end)
+            return ahead == 0 ? precedes(a, b) : step(axis, from: a, to: b) == ahead
+        }
+
+        private func step(_ axis: Int, from a: Solid.Site, to b: Solid.Site) -> Int {
+            Solid.direction(b.near[axis] - a.near[axis], or: (b.fine - a.fine).high[axis], within: 0x1p-96) {
+                let (first, second) = (a.point, b.point)
+                guard first.w == second.w else { return (second[axis] * first.w - first[axis] * second.w).direction }
+                return first[axis] == second[axis] ? 0 : (second[axis] - first[axis]).direction
             }
-            let first = step(u)
-            return first != 0 ? first > 0 : step(v) > 0
         }
     }
 
