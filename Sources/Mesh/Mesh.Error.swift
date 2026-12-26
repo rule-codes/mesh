@@ -27,3 +27,36 @@ extension Mesh {
         case uncleanable
     }
 }
+
+extension Mesh.Error {
+    @usableFromInline
+    package init<Other>(_ error: Mesh<Other>.Error) {
+        self =
+            switch error {
+            case .indexOutOfBounds: .indexOutOfBounds
+            case .openOutline: .openOutline
+            case .outlineNotStarShaped: .outlineNotStarShaped
+            case .folded: .folded
+            case .notQuadrilateral: .notQuadrilateral
+            case .notHexahedron: .notHexahedron
+            case .notWatertight: .notWatertight
+            case .withoutVolume: .withoutVolume
+            case .windingsDisagree: .windingsDisagree
+            case .branchingEdge: .branchingEdge
+            case .oneSided: .oneSided
+            case .invalidTolerance: .invalidTolerance
+            case .ambiguousGap: .ambiguousGap
+            case .outlineCrossesItself: .outlineCrossesItself
+            case .holeOutsideOutline: .holeOutsideOutline
+            case .notPlanar: .notPlanar
+            case .crossesItself: .crossesItself
+            case .withoutExtent: .withoutExtent
+            case .pathFoldsBack: .pathFoldsBack
+            case .sectionsDisagree: .sectionsDisagree
+            case .insideOut: .insideOut
+            case .nonfinite: .nonfinite
+            case .cancelled: .cancelled
+            case .uncleanable: .uncleanable
+            }
+    }
+}

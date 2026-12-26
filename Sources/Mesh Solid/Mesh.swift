@@ -4,6 +4,7 @@
     public import Point
 
     extension Mesh {
+        @inlinable
         public func union<Scalar: BinaryFloatingPoint>(
             _ other: Self,
             isCancelled: () -> Bool = { false }
@@ -11,6 +12,7 @@
             try combined(with: other, by: .union, isCancelled: isCancelled)
         }
 
+        @inlinable
         public func subtracting<Scalar: BinaryFloatingPoint>(
             _ other: Self,
             isCancelled: () -> Bool = { false }
@@ -18,6 +20,7 @@
             try combined(with: other, by: .difference, isCancelled: isCancelled)
         }
 
+        @inlinable
         public func intersection<Scalar: BinaryFloatingPoint>(
             _ other: Self,
             isCancelled: () -> Bool = { false }
@@ -25,21 +28,23 @@
             try combined(with: other, by: .intersection, isCancelled: isCancelled)
         }
 
-        @specialized(where Vertex == Point<3, Double>, Scalar == Double)
+        @inlinable
         public func combined<Scalar: BinaryFloatingPoint>(
             with other: Self,
             by operation: Operation,
             within limit: Scalar = 0,
             isCancelled: () -> Bool = { false }
         ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
-            func check() throws(Error) { if isCancelled() { throw .cancelled } }
-            try check()
-            var work = try Solid.Work<Vertex, Scalar>([self, other], within: limit) { $0 }
-            let cells = try work.cells(check)
-            return work.mesh(try work.combination(operation, cells, check: check))
+            try Solid.Outcome<Scalar>.combined(
+                [Solid.Operand(self) { $0 }, Solid.Operand(other) { $0 }],
+                isBlended: false,
+                within: limit,
+                keeps: operation.keeps,
+                isCancelled: isCancelled
+            ).mesh
         }
 
-        @_specialize(kind:partial,where Scalar == Double)
+        @inlinable
         public func combined<Scalar: BinaryFloatingPoint, Result>(
             with other: Self,
             by operation: Operation,
@@ -48,28 +53,37 @@
             vertex: (Blend<Scalar>) -> Result,
             isCancelled: () -> Bool = { false }
         ) throws(Error) -> Mesh<Result> {
-            func check() throws(Error) { if isCancelled() { throw .cancelled } }
-            try check()
-            var work = try Solid.Work<Vertex, Scalar>([self, other], within: limit, position: position)
-            let cells = try work.cells(check)
-            return work.mesh(try work.combination(operation, cells, check: check), blending: vertex)
+            let outcome: Solid.Outcome<Scalar>
+            do throws(Mesh<Point<3, Scalar>>.Error) {
+                outcome = try Solid.Outcome<Scalar>.combined(
+                    [Solid.Operand(self, at: position), Solid.Operand(other, at: position)],
+                    isBlended: true,
+                    within: limit,
+                    keeps: operation.keeps,
+                    isCancelled: isCancelled
+                )
+            } catch { throw Error(error) }
+            return outcome.mesh(of: [vertices, other.vertices], blending: vertex)
         }
     }
 
     extension Mesh {
+        @inlinable
         public func divided<Scalar: BinaryFloatingPoint>(
             by solid: Self,
             within limit: Scalar = 0,
             isCancelled: () -> Bool = { false }
         ) throws(Error) -> (inside: Self, outside: Self) where Vertex == Point<3, Scalar> {
-            func check() throws(Error) { if isCancelled() { throw .cancelled } }
-            try check()
-            var work = try Solid.Work<Vertex, Scalar>([self, solid], isFirstSurface: true, within: limit) { $0 }
-            let cells = try work.cells(check)
-            let (inside, outside) = try work.division(cells)
-            return (work.mesh(inside), work.mesh(outside))
+            let (inside, outside) = try Solid.Outcome<Scalar>.divided(
+                [Solid.Operand(self) { $0 }, Solid.Operand(solid) { $0 }],
+                isBlended: false,
+                within: limit,
+                isCancelled: isCancelled
+            )
+            return (inside.mesh, outside.mesh)
         }
 
+        @inlinable
         public func divided<Scalar: BinaryFloatingPoint, Result>(
             by solid: Self,
             within limit: Scalar = 0,
@@ -77,28 +91,38 @@
             vertex: (Blend<Scalar>) -> Result,
             isCancelled: () -> Bool = { false }
         ) throws(Error) -> (inside: Mesh<Result>, outside: Mesh<Result>) {
-            func check() throws(Error) { if isCancelled() { throw .cancelled } }
-            try check()
-            var work = try Solid.Work<Vertex, Scalar>([self, solid], isFirstSurface: true, within: limit, position: position)
-            let cells = try work.cells(check)
-            let (inside, outside) = try work.division(cells)
-            return (work.mesh(inside, blending: vertex), work.mesh(outside, blending: vertex))
+            let parts: (inside: Solid.Outcome<Scalar>, outside: Solid.Outcome<Scalar>)
+            do throws(Mesh<Point<3, Scalar>>.Error) {
+                parts = try Solid.Outcome<Scalar>.divided(
+                    [Solid.Operand(self, at: position), Solid.Operand(solid, at: position)],
+                    isBlended: true,
+                    within: limit,
+                    isCancelled: isCancelled
+                )
+            } catch { throw Error(error) }
+            let both = [vertices, solid.vertices]
+            return (parts.inside.mesh(of: both, blending: vertex), parts.outside.mesh(of: both, blending: vertex))
         }
     }
 
     extension Mesh {
+        @inlinable
         public func cut<Scalar: BinaryFloatingPoint>(
             by plane: Plane<Scalar>,
             caps: Seam = .closed,
             isCancelled: () -> Bool = { false }
         ) throws(Error) -> (front: Self, behind: Self) where Vertex == Point<3, Scalar> {
-            func check() throws(Error) { if isCancelled() { throw .cancelled } }
-            try check()
-            var work = try Solid.Work<Vertex, Scalar>([self], room: Solid.Work<Vertex, Scalar>.room) { $0 }
-            let (front, behind) = try work.split(by: plane, check)
-            return (work.mesh(front, isCapped: caps == .closed), work.mesh(behind, isCapped: caps == .closed))
+            let (front, behind) = try Solid.Outcome<Scalar>.cut(
+                Solid.Operand(self) { $0 },
+                by: plane,
+                isCapped: caps == .closed,
+                isBlended: false,
+                isCancelled: isCancelled
+            )
+            return (front.mesh, behind.mesh)
         }
 
+        @inlinable
         public func cut<Scalar: BinaryFloatingPoint, Result>(
             by plane: Plane<Scalar>,
             caps: Seam = .closed,
@@ -106,14 +130,17 @@
             vertex: (Blend<Scalar>) -> Result,
             isCancelled: () -> Bool = { false }
         ) throws(Error) -> (front: Mesh<Result>, behind: Mesh<Result>) {
-            func check() throws(Error) { if isCancelled() { throw .cancelled } }
-            try check()
-            var work = try Solid.Work<Vertex, Scalar>([self], room: Solid.Work<Vertex, Scalar>.room, position: position)
-            let (front, behind) = try work.split(by: plane, check)
-            return (
-                work.mesh(front, isCapped: caps == .closed, blending: vertex),
-                work.mesh(behind, isCapped: caps == .closed, blending: vertex)
-            )
+            let parts: (front: Solid.Outcome<Scalar>, behind: Solid.Outcome<Scalar>)
+            do throws(Mesh<Point<3, Scalar>>.Error) {
+                parts = try Solid.Outcome<Scalar>.cut(
+                    Solid.Operand(self, at: position),
+                    by: plane,
+                    isCapped: caps == .closed,
+                    isBlended: true,
+                    isCancelled: isCancelled
+                )
+            } catch { throw Error(error) }
+            return (parts.front.mesh(of: [vertices], blending: vertex), parts.behind.mesh(of: [vertices], blending: vertex))
         }
     }
 
@@ -125,19 +152,27 @@
             do throws(Error) {
                 return try offset(by: -distance, isCancelled: isCancelled)
             } catch .crossesItself {
-                let (work, shell) = try Solid.Work<Vertex, Scalar>.inset(self, by: distance, position: { $0 }, isCancelled: isCancelled)
-                return work.mesh(shell)
+                return try Solid.Outcome<Scalar>.inset(Solid.Operand(self) { $0 }, by: distance, isBlended: false, isCancelled: isCancelled).mesh
             }
         }
 
+        @inlinable
         public func inset<Scalar: BinaryFloatingPoint & Sendable, Result>(
             by distance: Scalar,
             position: (Vertex) -> Point<3, Scalar>,
             vertex: (Blend<Scalar>) -> Result,
             isCancelled: () -> Bool = { false }
         ) throws(Error) -> Mesh<Result> {
-            let (work, shell) = try Solid.Work<Vertex, Scalar>.inset(self, by: distance, position: position, isCancelled: isCancelled)
-            return work.mesh(shell, blending: vertex)
+            let outcome: Solid.Outcome<Scalar>
+            do throws(Mesh<Point<3, Scalar>>.Error) {
+                outcome = try Solid.Outcome<Scalar>.inset(
+                    Solid.Operand(self, at: position),
+                    by: distance,
+                    isBlended: true,
+                    isCancelled: isCancelled
+                )
+            } catch { throw Error(error) }
+            return outcome.mesh(of: [vertices], blending: vertex)
         }
     }
 #endif

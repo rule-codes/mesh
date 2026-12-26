@@ -11,6 +11,7 @@
     }
 
     extension Mesh.Operation {
+        @usableFromInline
         func keeps(_ first: Bool, _ second: Bool) -> Bool {
             switch self {
             case .union: first || second

@@ -12,4 +12,17 @@
             public let isReversed: Bool
         }
     }
+
+    extension Mesh.Blend {
+        @inlinable
+        init(_ corner: Solid.Outcome<Scalar>.Corner, of vertices: [[Vertex]]) {
+            let own = vertices[corner.source.solid]
+            self.position = corner.position
+            self.corners = [own[corner.source.vertices.x], own[corner.source.vertices.y], own[corner.source.vertices.z]]
+            self.weights = [corner.weights.0, corner.weights.1, corner.weights.2]
+            self.surface = corner.isCap ? .cap : corner.source.solid == 0 ? .first : .second
+            self.face = corner.isCap ? nil : Index(_unchecked: Ordinal(UInt(corner.source.face)))
+            self.isReversed = corner.isReversed
+        }
+    }
 #endif

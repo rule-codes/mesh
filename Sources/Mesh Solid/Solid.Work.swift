@@ -6,52 +6,29 @@
     import Rational
 
     extension Solid {
-        struct Work<Vertex, Scalar: BinaryFloatingPoint> {
+        struct Work<Scalar: BinaryFloatingPoint> {
 
-            let meshes: [Mesh<Vertex>]
             let shift: Int
             let scale: Int
             let limit: Double
             var arrangement: Arrangement
-            var sources: [Source] = []
+            var sources: [Solid.Source] = []
             private var originals: [Solid.Arrangement.Place: Point<3, Scalar>] = [:]
         }
     }
 
     extension Solid.Work {
-        typealias Source = (vertices: SIMD3<Int>, surface: Mesh<Vertex>.Blend<Scalar>.Surface, face: Int)
-    }
-
-    extension Solid.Work {
         init(
-            _ meshes: [Mesh<Vertex>],
+            _ operands: [Solid.Operand<Scalar>],
             room: Int = 0,
             isFirstSurface: Bool = false,
-            within limit: Scalar = 0,
-            position: (Vertex) -> Point<3, Scalar>
-        ) throws(Mesh<Vertex>.Error) {
-            try self.init(
-                meshes,
-                at: meshes.map { $0.vertices.map(position) },
-                room: room,
-                isFirstSurface: isFirstSurface,
-                within: limit
-            )
-        }
-
-        @_specialize(kind:partial,where Scalar == Double)
-        init(
-            _ meshes: [Mesh<Vertex>],
-            at positions: [[Point<3, Scalar>]],
-            room: Int = 0,
-            isFirstSurface: Bool = false,
-            within limit: Scalar
-        ) throws(Mesh<Vertex>.Error) {
+            within limit: Scalar = 0
+        ) throws(Mesh<Point<3, Scalar>>.Error) {
             guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
             var numbers: [Point<3, Scalar>: Int] = [:]
             var points: [Point<3, Scalar>] = []
-            let places = positions.map { positions in
-                positions.map { point in
+            let places = operands.map { operand in
+                operand.places.map { point in
                     let number = numbers[point] ?? points.count
                     if number == points.count {
                         numbers[point] = number
@@ -67,7 +44,6 @@
             }
             let shift = exact.reduce(0) { Swift.max($0, $1.denominator.length - 1) }
             let reach = coordinates.lazy.filter { $0 != 0 }.reduce(Int.min / 2) { Swift.max($0, Int($1.exponent) + 1) }
-            self.meshes = meshes
             self.shift = shift
             self.scale = reach == Int.min / 2 ? 0 : reach + shift + room
             self.limit = Double(sign: .plus, exponent: shift - scale, significand: Double(limit))
@@ -82,8 +58,8 @@
             var levelling = Solid.Levelling()
             if limit > 0 {
                 levelling = Solid.Levelling(
-                    zip(meshes, places).flatMap { mesh, places in
-                        mesh.faces.map { face in face.vertices.map { places[Int(bitPattern: $0)] } }
+                    zip(operands, places).flatMap { operand, places in
+                        operand.rings.indices.map { face in operand.rings.corners[operand.rings[face]].map { places[$0] } }
                     },
                     places: points.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) },
                     points: wholes,
@@ -101,25 +77,24 @@
                 return site
             }
             var first = 0
-            for (solid, mesh) in meshes.enumerated() {
-                let keys = mesh.faces.indices.map { levelling.keys[first + $0] }
-                first += mesh.faces.count
-                try add(mesh, at: places[solid].map { sites[$0] }, on: keys, solid: solid, isSurface: isFirstSurface && solid == 0)
+            for (solid, operand) in operands.enumerated() {
+                let keys = operand.rings.indices.map { levelling.keys[first + $0] }
+                first += operand.rings.count
+                try add(operand.rings, at: places[solid].map { sites[$0] }, on: keys, solid: solid, isSurface: isFirstSurface && solid == 0)
             }
         }
 
-        @_specialize(kind:partial,where Scalar == Double)
         private mutating func add(
-            _ mesh: Mesh<Vertex>,
+            _ rings: Mesh<SIMD3<Double>>.Rings,
             at sites: [Int],
             on keys: [Solid.Flat.Key?],
             solid: Int,
             isSurface: Bool
-        ) throws(Mesh<Vertex>.Error) {
+        ) throws(Mesh<Point<3, Scalar>>.Error) {
             var balance: [Solid.Edge: (uses: Int, sum: Int)] = [:]
             var volume = 0.0
-            for (number, face) in mesh.faces.enumerated() {
-                let corners = face.vertices.map { Int(bitPattern: $0) }
+            for number in rings.indices {
+                let corners = Array(rings.corners[rings[number]])
                 for (start, end) in zip(corners, corners.dropFirst() + corners.prefix(1)) where sites[start] != sites[end] {
                     let edge = Solid.Edge(sites[start], sites[end])
                     var counted = balance[edge.undirected, default: (0, 0)]
@@ -131,7 +106,7 @@
                     let ring = Solid.mapped(vertices) { sites[$0] }
                     guard ring.x != ring.y, ring.y != ring.z, ring.z != ring.x else { continue }
                     guard arrangement.add(ring, solid: solid, on: keys[number]) else { continue }
-                    sources.append((vertices, solid == 0 ? .first : .second, number))
+                    sources.append(Solid.Source(vertices: vertices, solid: solid, face: number))
                     let (a, b, c) = (arrangement.sites[ring.x].near, arrangement.sites[ring.y].near, arrangement.sites[ring.z].near)
                     volume += a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)
                 }
@@ -139,14 +114,13 @@
             guard !isSurface else { return }
             guard balance.values.allSatisfy({ $0.uses.isMultiple(of: 2) }) else { throw .notWatertight }
             guard balance.values.allSatisfy({ $0.sum == 0 }) else { throw .windingsDisagree }
-            guard volume > -Solid.slack * Double(mesh.faces.count + 1) else { throw .insideOut }
+            guard volume > -Solid.slack * Double(rings.count + 1) else { throw .insideOut }
         }
     }
 
     extension Solid.Work {
         private static var isDouble: Bool { Scalar.significandBitCount == 52 && Scalar.exponentBitCount == 11 }
 
-        @_specialize(kind:partial,where Scalar == Double)
         func position(_ site: Solid.Site) -> Point<3, Scalar> {
             if !originals.isEmpty, let original = originals[Solid.Arrangement.Place(site: site)] { return original }
             func isNormal(_ value: Double) -> Bool { value == 0 || value.isNormal }
@@ -178,9 +152,9 @@
             return found
         }
 
-        private func weights(_ site: Solid.Site, on number: Int) -> [Scalar] {
+        private func weights(_ site: Solid.Site, on number: Int) -> (Scalar, Scalar, Scalar) {
             if Self.isDouble, let near = arrangement.weights(site, on: number) {
-                return [Scalar(near.x), Scalar(near.y), Scalar(near.z)]
+                return (Scalar(near.x), Scalar(near.y), Scalar(near.z))
             }
             let facet = arrangement.facets[number]
             let points = Solid.edges(facet.corners).map { arrangement.sites[$0.start].point }
@@ -189,74 +163,58 @@
             let whole = flat.wholeTurn(points[0], points[1], points[2]) * point.w
             let first = flat.wholeTurn(point, points[1], points[2]) * points[0].w
             let second = flat.wholeTurn(points[0], point, points[2]) * points[1].w
-            return [first, second, whole - first - second].map { share in
+            func part(_ share: Integer) -> Scalar {
                 whole.isNegative
                     ? Rational.approximation(of: -share, over: -whole, as: Scalar.self)
                     : Rational.approximation(of: share, over: whole, as: Scalar.self)
             }
+            return (part(first), part(second), part(whole - first - second))
         }
 
-        func mesh(_ shell: Solid.Shell, isCapped: Bool = true) -> Mesh<Point<3, Scalar>> {
-            mesh(shell, isCapped: isCapped, key: { _ in 0 }, vertex: { _, place, _ in place })
-        }
-
-        @_specialize(kind:partial,where Scalar == Double)
-        func mesh<Result>(
-            _ shell: Solid.Shell,
-            isCapped: Bool = true,
-            blending vertex: (Mesh<Vertex>.Blend<Scalar>) -> Result
-        ) -> Mesh<Result> {
-            mesh(shell, isCapped: isCapped) { piece in
-                guard piece.cover < sources.count else { return -1 }
-                let source = sources[piece.cover]
-                return 4 * source.face + (source.surface == .second ? 2 : 0) + (piece.isReversed ? 1 : 0)
-            } vertex: { site, place, piece in
-                let isCap = piece.cover >= sources.count
-                let number = isCap ? facet(at: site) : piece.cover
-                let source = sources[number]
-                let vertices = meshes[source.surface == .second ? 1 : 0].vertices
-                return vertex(
-                    Mesh<Vertex>.Blend(
-                        position: place,
-                        corners: [vertices[source.vertices.x], vertices[source.vertices.y], vertices[source.vertices.z]],
-                        weights: weights(site, on: number),
-                        surface: isCap ? .cap : source.surface,
-                        face: isCap ? nil : Index(_unchecked: Ordinal(UInt(source.face))),
-                        isReversed: piece.isReversed
-                    )
-                )
-            }
-        }
-
-        @_specialize(kind:partial,where Scalar == Double)
-        private func mesh<Result>(
-            _ shell: Solid.Shell,
-            isCapped: Bool,
-            key: (Solid.Shell.Piece) -> Int,
-            vertex: (Solid.Site, Point<3, Scalar>, Solid.Shell.Piece) -> Result
-        ) -> Mesh<Result> {
-            var numbers: [SIMD2<Int>: Int] = [:]
-            var places = [Point<3, Scalar>?](repeating: nil, count: shell.positions.count)
-            var vertices: [Result] = []
-            var faces: [Polygon<Index<Result>>] = []
-            faces.reserveCapacity(shell.pieces.count)
+        func outcome(_ shell: Solid.Shell, isCapped: Bool = true, isBlended: Bool) -> Solid.Outcome<Scalar> {
+            var outcome = Solid.Outcome<Scalar>()
+            var first = [Int](repeating: -1, count: shell.positions.count)
+            var names: [(kind: Int, position: Point<3, Scalar>, next: Int)] = []
             for piece in shell.pieces where isCapped || piece.cover < sources.count {
-                let kind = key(piece)
-                let corners = piece.corners.map { corner -> Index<Result> in
-                    let name = SIMD2(corner, kind)
-                    let number = numbers[name] ?? vertices.count
-                    if number == vertices.count {
+                let kind = isBlended ? kind(of: piece) : 0
+                for corner in piece.corners {
+                    var name = first[corner]
+                    while name >= 0, names[name].kind != kind { name = names[name].next }
+                    if name < 0 {
                         guard let site = shell.positions[corner] else { preconditionFailure("Each corner has a position") }
-                        let place = places[corner] ?? position(site)
-                        places[corner] = place
-                        numbers[name] = number
-                        vertices.append(vertex(site, place, piece))
+                        let place = first[corner] < 0 ? position(site) : names[first[corner]].position
+                        name = names.count
+                        names.append((kind, place, first[corner]))
+                        first[corner] = name
+                        if isBlended { outcome.corners.append(blended(site, place, piece)) } else { outcome.places.append(place) }
                     }
-                    return Index(_unchecked: Ordinal(UInt(number)))
+                    outcome.rings.corners.append(name)
                 }
-                faces.append(Polygon(corners[0], corners[1], corners[2], remaining: Array(corners.dropFirst(3))))
+                outcome.rings.close()
             }
-            return Mesh<Result>(validated: vertices, faces: faces)
+            return outcome
+        }
+
+        private func kind(of piece: Solid.Shell.Piece) -> Int {
+            guard piece.cover < sources.count else { return -1 }
+            let source = sources[piece.cover]
+            return 4 * source.face + 2 * source.solid + (piece.isReversed ? 1 : 0)
+        }
+
+        private func blended(
+            _ site: Solid.Site,
+            _ place: Point<3, Scalar>,
+            _ piece: Solid.Shell.Piece
+        ) -> Solid.Outcome<Scalar>.Corner {
+            let isCap = piece.cover >= sources.count
+            let number = isCap ? facet(at: site) : piece.cover
+            return Solid.Outcome<Scalar>.Corner(
+                position: place,
+                source: sources[number],
+                weights: weights(site, on: number),
+                isCap: isCap,
+                isReversed: piece.isReversed
+            )
         }
     }
 
@@ -283,18 +241,18 @@
         }
 
         func combination(
-            _ operation: Mesh<Vertex>.Operation,
             _ cells: [Solid.Cell],
-            check: () throws(Mesh<Vertex>.Error) -> Void
-        ) throws(Mesh<Vertex>.Error) -> Solid.Shell {
+            keeps: (Bool, Bool) -> Bool,
+            check: () throws(Mesh<Point<3, Scalar>>.Error) -> Void
+        ) throws(Mesh<Point<3, Scalar>>.Error) -> Solid.Shell {
             let volumes = (hasVolume(0, cells), hasVolume(1, cells))
             if !volumes.0, !volumes.1 {
                 return Solid.Shell(cells, of: arrangement, solids: [0, 1]) { cell in
-                    operation.keeps(isCovered(cell, by: 0), isCovered(cell, by: 1))
+                    keeps(isCovered(cell, by: 0), isCovered(cell, by: 1))
                 }
             }
             guard volumes.0 || !hasArea(0), volumes.1 || !hasArea(1) else { throw .withoutVolume }
-            var shell = try shell(operation.keeps, cells, check: check)
+            var shell = try shell(keeps, cells, check: check)
             shell.removeParts(within: limit, sites: arrangement.sites)
             return shell
         }
@@ -305,7 +263,7 @@
 
         func division(
             _ cells: [Solid.Cell]
-        ) throws(Mesh<Vertex>.Error) -> (inside: Solid.Shell, outside: Solid.Shell) {
+        ) throws(Mesh<Point<3, Scalar>>.Error) -> (inside: Solid.Shell, outside: Solid.Shell) {
             guard hasVolume(1, cells) || !hasArea(1) else { throw .withoutVolume }
             func isInside(_ cell: Solid.Cell) -> Bool { cell.above.y > 0 || cell.below.y > 0 }
             return (
@@ -320,8 +278,8 @@
 
         mutating func split(
             by plane: Plane<Scalar>,
-            _ check: () throws(Mesh<Vertex>.Error) -> Void
-        ) throws(Mesh<Vertex>.Error) -> (front: Solid.Shell, behind: Solid.Shell) {
+            _ check: () throws(Mesh<Point<3, Scalar>>.Error) -> Void
+        ) throws(Mesh<Point<3, Scalar>>.Error) -> (front: Solid.Shell, behind: Solid.Shell) {
             let unit = plane.normal.vector
             let numbers = [unit.x, unit.y, unit.z, plane.offset].compactMap { number -> Rational? in
                 do { return try Rational(exactly: number) } catch { return nil }

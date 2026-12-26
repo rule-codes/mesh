@@ -1,30 +1,30 @@
 extension Mesh where Vertex == SIMD3<Double> {
     @usableFromInline
-    struct Rings {
-        @usableFromInline var corners: [Int] = []
-        @usableFromInline var ends: [Int] = []
+    package struct Rings {
+        @usableFromInline package var corners: [Int] = []
+        @usableFromInline package var ends: [Int] = []
 
         @usableFromInline
-        init() {}
+        package init() {}
     }
 }
 
 extension Mesh<SIMD3<Double>>.Rings {
-    @inlinable var count: Int { ends.count }
-    @inlinable var indices: Range<Int> { ends.indices }
+    @inlinable package var count: Int { ends.count }
+    @inlinable package var indices: Range<Int> { ends.indices }
 
     @inlinable
-    subscript(face: Int) -> Range<Int> { (face == 0 ? 0 : ends[face - 1])..<ends[face] }
+    package subscript(face: Int) -> Range<Int> { (face == 0 ? 0 : ends[face - 1])..<ends[face] }
 
     @inlinable
-    mutating func close() { ends.append(corners.count) }
+    package mutating func close() { ends.append(corners.count) }
 
-    mutating func append(_ ring: ArraySlice<Int>) {
+    package mutating func append(_ ring: ArraySlice<Int>) {
         corners.append(contentsOf: ring)
         close()
     }
 
-    mutating func append(_ ring: SIMD3<Int>) {
+    package mutating func append(_ ring: SIMD3<Int>) {
         corners.append(ring.x)
         corners.append(ring.y)
         corners.append(ring.z)
@@ -33,7 +33,7 @@ extension Mesh<SIMD3<Double>>.Rings {
 }
 
 extension Mesh {
-    @inlinable internal var rings: Mesh<SIMD3<Double>>.Rings {
+    @inlinable package var rings: Mesh<SIMD3<Double>>.Rings {
         var rings = Mesh<SIMD3<Double>>.Rings()
         rings.ends.reserveCapacity(faces.count)
         rings.corners.reserveCapacity(3 * faces.count)
@@ -45,7 +45,7 @@ extension Mesh {
     }
 
     @inlinable
-    internal init(_ vertices: [Vertex], on rings: Mesh<SIMD3<Double>>.Rings) {
+    package init(_ vertices: [Vertex], on rings: Mesh<SIMD3<Double>>.Rings) {
         var faces: [Polygon<Index<Vertex>>] = []
         faces.reserveCapacity(rings.count)
         for face in rings.indices {
