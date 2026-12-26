@@ -2,7 +2,12 @@
     extension Solid {
         struct Table {
             private(set) var keys: [SIMD3<Int>] = []
-            private var slots: [Int32] = Array(repeating: -1, count: 64)
+            private var slots: [Int32]
+
+            init(capacity: Int = 32) {
+                slots = Array(repeating: -1, count: 1 << (Int.bitWidth - (2 * Swift.max(capacity, 8)).leadingZeroBitCount))
+                keys.reserveCapacity(capacity)
+            }
         }
     }
 

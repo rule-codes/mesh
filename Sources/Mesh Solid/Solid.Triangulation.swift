@@ -5,18 +5,15 @@
             private let places: [SIMD2<Double>]
             private let sites: [Site]
             private let flat: Flat
-            private var first: [Int]
+            private var edges: Table
             private var sides: [Side] = []
             private var neighbour: [Int]
-            private var free = -1
             private var count = 0
         }
     }
 
     extension Solid.Triangulation {
         private struct Side {
-            let end: Int
-            var next: Int
             var top: Int
             var triangle = -1
             var isBorder = false
@@ -30,9 +27,9 @@
             self.places = places
             self.sites = sites
             self.flat = flat
-            self.first = Array(repeating: -1, count: numbers.count)
+            self.edges = Solid.Table(capacity: 8 * numbers.count)
             self.neighbour = Array(repeating: -1, count: numbers.count)
-            sides.reserveCapacity(6 * numbers.count)
+            sides.reserveCapacity(8 * numbers.count)
             sweep(
                 numbers.indices.sorted { one, other in
                     let step = places[other].x - places[one].x
@@ -60,21 +57,12 @@
             mutating get {
                 var rings: [SIMD3<Int>] = []
                 rings.reserveCapacity(count / 3)
-                var own: [(end: Int, top: Int)] = []
-                for start in first.indices {
-                    own.removeAll(keepingCapacity: true)
-                    var side = first[start]
-                    while side >= 0 {
-                        if sides[side].top > start, sides[side].end > start { own.append((sides[side].end, sides[side].top)) }
-                        side = sides[side].next
-                    }
-                    own.sort { $0.end < $1.end }
-                    for (end, top) in own {
-                        for edge in Solid.edges(SIMD3(start, end, top)) {
-                            if let side = self.side(edge) { sides[side].triangle = rings.count }
-                        }
-                        rings.append(SIMD3(start, end, top))
-                    }
+                for (edge, side) in zip(edges.keys, sides) where edge.x < edge.y && edge.x < side.top {
+                    rings.append(SIMD3(edge.x, edge.y, side.top))
+                }
+                rings.sort { ($0.x, $0.y) < ($1.x, $1.y) }
+                for (number, ring) in rings.enumerated() {
+                    for edge in Solid.edges(ring) { if let side = side(edge) { sides[side].triangle = number } }
                 }
                 return (rings.map { SIMD3(numbers[$0.x], numbers[$0.y], numbers[$0.z]) }, parts(rings))
             }
@@ -97,39 +85,16 @@
             return parts
         }
 
-        private func side(_ edge: Solid.Edge) -> Int? {
-            var side = first[edge.start]
-            while side >= 0, sides[side].end != edge.end { side = sides[side].next }
-            return side < 0 ? nil : side
-        }
+        private func side(_ edge: Solid.Edge) -> Int? { edges[edge.key].flatMap { sides[$0].top < 0 ? nil : $0 } }
 
-        private subscript(edge: Solid.Edge) -> Int? { side(edge).map { sides[$0].top } }
-
-        private mutating func set(_ edge: Solid.Edge, _ top: Int) {
-            if let side = side(edge) {
-                sides[side].top = top
-                return
+        private subscript(edge: Solid.Edge) -> Int? {
+            get { side(edge).map { sides[$0].top } }
+            set {
+                let (side, isNew) = edges.insert(edge.key)
+                if isNew { sides.append(Side(top: -1)) }
+                count += (newValue == nil ? 0 : 1) - (sides[side].top < 0 ? 0 : 1)
+                sides[side].top = newValue ?? -1
             }
-            let new = Side(end: edge.end, next: first[edge.start], top: top)
-            count += 1
-            if free < 0 {
-                first[edge.start] = sides.count
-                sides.append(new)
-            } else {
-                first[edge.start] = free
-                free = sides[free].next
-                sides[first[edge.start]] = new
-            }
-        }
-
-        private mutating func remove(_ edge: Solid.Edge) {
-            var (side, before) = (first[edge.start], -1)
-            while side >= 0, sides[side].end != edge.end { (side, before) = (sides[side].next, side) }
-            guard side >= 0 else { return }
-            if before < 0 { first[edge.start] = sides[side].next } else { sides[before].next = sides[side].next }
-            sides[side].next = free
-            free = side
-            count -= 1
         }
 
         private func turn(_ a: Int, _ b: Int, _ c: Int) -> Int {
@@ -145,9 +110,9 @@
         }
 
         private mutating func add(_ a: Int, _ b: Int, _ c: Int) {
-            set(Solid.Edge(a, b), c)
-            set(Solid.Edge(b, c), a)
-            set(Solid.Edge(c, a), b)
+            self[Solid.Edge(a, b)] = c
+            self[Solid.Edge(b, c)] = a
+            self[Solid.Edge(c, a)] = b
             neighbour[a] = b
             neighbour[b] = c
             neighbour[c] = a
@@ -223,20 +188,10 @@
             return nil
         }
 
-        private var edges: [Solid.Edge] {
-            first.indices.flatMap { start in
-                var ends: [Int] = []
-                var side = first[start]
-                while side >= 0 {
-                    if sides[side].end > start { ends.append(sides[side].end) }
-                    side = sides[side].next
-                }
-                return ends.sorted().map { Solid.Edge(start, $0) }
-            }
-        }
-
         private mutating func force(_ edge: Solid.Edge) {
-            var waiting = crossed(by: edge) ?? edges.filter { crosses($0, edge) }
+            var waiting =
+                crossed(by: edge)
+                ?? edges.keys.map { Solid.Edge($0.x, $0.y) }.filter { $0.start < $0.end && self[$0] != nil && crosses($0, edge) }.sorted()
             var position = 0
             while position < waiting.count {
                 let (a, b) = (waiting[position].start, waiting[position].end)
@@ -246,8 +201,8 @@
                     waiting.append(Solid.Edge(a, b))
                     continue
                 }
-                remove(Solid.Edge(a, b))
-                remove(Solid.Edge(b, a))
+                self[Solid.Edge(a, b)] = nil
+                self[Solid.Edge(b, a)] = nil
                 add(a, d, c)
                 add(d, b, c)
                 if turn(edge.start, edge.end, c) * turn(edge.start, edge.end, d) < 0 { waiting.append(Solid.Edge(c, d)) }
