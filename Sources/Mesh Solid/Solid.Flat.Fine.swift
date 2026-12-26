@@ -35,7 +35,7 @@
 
         init?(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) {
             let (along, across) = (b.rough.place - a.rough.place, c.rough.place - a.rough.place)
-            let haze = 4 * (a.rough.reach + b.rough.reach + c.rough.reach)
+            let haze = 2 * (a.rough.reach + b.rough.reach + c.rough.reach)
             let (one, two) = (along.size, across.size)
             guard Self.isPlain(one), Self.isPlain(two) else { return nil }
             let normal = along.cross(across)

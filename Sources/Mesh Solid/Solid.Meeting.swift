@@ -11,7 +11,7 @@
     }
 
     extension Solid.Meeting {
-        static let grain = 0x1p-90
+        static let grain = 0x1p-96
 
         var point: Solid.Homogeneous {
             switch self {
@@ -58,7 +58,7 @@
                 let (first, second, third) = (b.normal.cross(c.normal), c.normal.cross(a.normal), a.normal.cross(b.normal))
                 sum = first * a.offset + second * b.offset + third * c.offset
                 divisor = a.normal.dot(first)
-                blur = Self.grain + 0x1p6 * (a.reach + b.reach + c.reach)
+                blur = Self.grain + 0x1p4 * (a.reach + b.reach + c.reach)
 
             case .segment(let start, let end, let flat):
                 let ((from, near), (to, far)) = (start.rough, end.rough)
@@ -66,7 +66,7 @@
                 let (low, high) = (fine.normal.dot(from) - fine.offset, fine.normal.dot(to) - fine.offset)
                 sum = from * high - to * low
                 divisor = high - low
-                blur = Self.grain + 0x1p6 * (near + far + fine.reach)
+                blur = Self.grain + 0x1p4 * (near + far + fine.reach)
 
             case .middle(let start, let end):
                 let place = start.rough.place + end.rough.place

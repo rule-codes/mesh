@@ -69,8 +69,8 @@
             }
             let segment = flat.map { Solid.Meeting.segment(start, end, $0) }
             let site =
-                if !start.isWhole || !end.isWhole, let (one, two, three) = planes(of: known, at: corner) {
-                    Solid.Site.at(.planes(one, two, three), or: segment, scale: scale, incidences: known)
+                if !start.isWhole || !end.isWhole, let corner, corner.z >= 0 {
+                    Solid.Site.at(.planes(flats[corner.x], flats[corner.y], flats[corner.z]), or: segment, scale: scale, incidences: known)
                 } else if let segment {
                     Solid.Site.at(segment, scale: scale, incidences: known)
                 } else {
@@ -95,39 +95,16 @@
             return SIMD3(flat.number, plane, -1 - line)
         }
 
-        private func planes(of known: Solid.Incidences, at corner: SIMD3<Int>?) -> (Solid.Flat, Solid.Flat, Solid.Flat)? {
-            if let corner, corner.z >= 0 { return (flats[corner.x], flats[corner.y], flats[corner.z]) }
-            let carriers = known.planes.map { flats[$0] }
-            return openPlanes(among: carriers)
-                ?? planes(among: carriers) { near, one, other in
-                    (near * near).sum() > 0x1p-40 || one.key.normal.cross(other.key.normal) != Solid.Whole(.zero, .zero, .zero)
-                } areFree: { _, axis, flat in
-                    !axis().dot(flat.key.normal).isZero
-                }
-        }
-
         private func openPlanes(among carriers: [Solid.Flat]) -> (Solid.Flat, Solid.Flat, Solid.Flat)? {
-            planes(among: carriers) { near, _, _ in
-                (near * near).sum() > 0x1p-20
-            } areFree: { near, _, flat in
-                abs((near * flat.near.normal).sum()) > 0x1p-10
-            }
-        }
-
-        private func planes(
-            among carriers: [Solid.Flat],
-            areApart: (SIMD3<Double>, Solid.Flat, Solid.Flat) -> Bool,
-            areFree: (SIMD3<Double>, () -> Solid.Whole, Solid.Flat) -> Bool
-        ) -> (Solid.Flat, Solid.Flat, Solid.Flat)? {
             guard carriers.count > 2 else { return nil }
             let first = carriers[0]
             var second: (flat: Solid.Flat, near: SIMD3<Double>)?
             for flat in carriers.dropFirst() {
                 if let second {
-                    if areFree(second.near, { first.key.normal.cross(second.flat.key.normal) }, flat) { return (first, second.flat, flat) }
+                    if abs((second.near * flat.near.normal).sum()) > 0x1p-10 { return (first, second.flat, flat) }
                 } else {
                     let near = Solid.Sweep.cross(first.near.normal, flat.near.normal)
-                    if areApart(near, first, flat) { second = (flat, near) }
+                    if (near * near).sum() > 0x1p-20 { second = (flat, near) }
                 }
             }
             return nil
@@ -148,7 +125,9 @@
             guard size > 0x1p-40 else { return nil }
             let turns = Solid.Twofold(second.cross(third).lane(axis), third.cross(first).lane(axis), first.cross(second).lane(axis))
             let shares = turns.over(whole)
-            let bound = (0x1p-90 + 0x1p5 * reach) / size
+            let span = Swift.max(first.size.max(), second.size.max(), third.size.max())
+            let blur = reach + one.rough.reach + two.rough.reach + three.rough.reach
+            let bound = (0x1p-98 * span + 0x1p4 * blur) * span / size
             var weights = SIMD3<Double>()
             for corner in 0..<3 {
                 let side = Solid.Edge(facet.corners[(corner + 1) % 3], facet.corners[(corner + 2) % 3])
