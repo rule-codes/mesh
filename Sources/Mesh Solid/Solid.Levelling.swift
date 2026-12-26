@@ -49,9 +49,9 @@
                 let level = Level(slope.normal, through: sites[ring[ring.startIndex]], scale: scale)
                 for member in members { flats[member] = level.flat }
                 for corner in corners {
-                    levels.append(level)
                     later.append(last[corner])
-                    last[corner] = levels.count - 1
+                    last[corner] = levels.count
+                    levels.append(level)
                 }
             }
             for corner in sites.indices where last[corner] >= 0 {

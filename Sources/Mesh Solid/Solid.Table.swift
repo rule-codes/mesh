@@ -29,13 +29,14 @@
         mutating func insert(_ key: SIMD3<Int>) -> (number: Int, isNew: Bool) {
             let place = slot(key)
             guard slots[place] < 0 else { return (Int(slots[place]), false) }
-            slots[place] = Int32(keys.count)
+            let number = keys.count
+            slots[place] = Int32(number)
             keys.append(key)
             if 2 * keys.count > slots.count {
                 slots = Array(repeating: -1, count: 4 * slots.count)
-                for (number, key) in keys.enumerated() { slots[slot(key)] = Int32(number) }
+                for (place, key) in keys.enumerated() { slots[slot(key)] = Int32(place) }
             }
-            return (keys.count - 1, true)
+            return (number, true)
         }
     }
 #endif

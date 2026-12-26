@@ -153,6 +153,13 @@
             return ahead == 0 ? precedes(a, b) : step(axis, from: a, to: b) == ahead
         }
 
+        func lies(_ point: Int, on segment: Solid.Edge, _ sites: [Solid.Site]) -> Bool {
+            guard point != segment.start, point != segment.end else { return false }
+            let (place, start, end) = (sites[point], sites[segment.start], sites[segment.end])
+            return turn(start, end, place) == 0 && !precedes(place, start, from: start, to: end)
+                && !precedes(end, place, from: start, to: end)
+        }
+
         private func step(_ axis: Int, from a: Solid.Site, to b: Solid.Site) -> Int {
             Solid.direction(b.near[axis] - a.near[axis]) {
                 let ((start, one), (end, two)) = (a.rough, b.rough)
