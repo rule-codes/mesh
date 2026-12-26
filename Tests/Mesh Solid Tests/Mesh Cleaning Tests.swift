@@ -77,6 +77,22 @@
             }
         }
 
+        @Test(arguments: [0, 1e-8] as [Double])
+        func `a chain of joins along one plane keeps few faces, closed at every step`(tolerance: Double) throws {
+            var chance = Chance(state: 446)
+            var shape = Self.turned(Self.box(0, 0, 0, 1, 1, 1))
+            for _ in 1...7 {
+                let (x, y) = (chance(-0.7...0.7), chance(-0.7...0.7))
+                let next = Self.turned(Self.box(x, y, 0, 1, 1, 1))
+                let result = try shape.combined(with: next, by: .union, within: tolerance)
+                let cleaned = try result.cleaned(within: 1e-8)
+                shape = try cleaned.joined(within: 1e-8)
+                #expect(Self.isClosed(cleaned) && Self.isClosed(shape))
+            }
+            #expect(shape.faces.count <= 50)
+            #expect(Self.isNear(try shape.volume(), 3.597_108_462_372_76))
+        }
+
         @Test
         func `flat neighbours from one face are merged for any vertex type, and the surface stays closed`() throws {
             let (one, other) = (Self.shaded(Self.cube(0, 0, 0)), Self.shaded(Self.box(0.5, 0.25, 0.25, 2, 0.5, 0.5)))

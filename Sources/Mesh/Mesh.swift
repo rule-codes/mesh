@@ -780,7 +780,33 @@ extension Mesh {
     public func joined<Scalar: BinaryFloatingPoint>(
         within limit: Scalar
     ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
-        try joined(within: limit) { $0 }
+        try reduced(within: limit).joined(within: limit) { $0 }
+    }
+
+    @inlinable
+    internal func reduced<Scalar: BinaryFloatingPoint>(
+        within limit: Scalar
+    ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+        guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
+        let points = vertices.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) }
+        guard points.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { throw .nonfinite }
+        var reduction = Reduction(points: points, limit: Double(limit))
+        var fans = [Int](repeating: 0, count: faces.count)
+        for (number, face) in faces.enumerated() {
+            let corners = face.vertices.map { Int(bitPattern: $0) }
+            for (second, third) in zip(corners.dropFirst(), corners.dropFirst(2)) {
+                reduction.add(SIMD3(corners[0], second, third), face: number)
+                fans[number] += 1
+            }
+        }
+        reduction.run()
+        for triangle in reduction.triangles where triangle.isAlive && !triangle.isChanged { fans[triangle.face] -= 1 }
+        var result = faces.indices.filter { fans[$0] == 0 }.map { faces[$0] }
+        for triangle in reduction.triangles where triangle.isAlive && fans[triangle.face] != 0 {
+            let corners = triangle.corners
+            result.append(Polygon(Self.index(corners.x), Self.index(corners.y), Self.index(corners.z)))
+        }
+        return Self(validated: vertices, faces: result)
     }
 
     @inlinable
@@ -932,9 +958,23 @@ extension Mesh {
             vertices: vertices.count,
             limit: Double(limit)
         )
+        var parent = Array(vertices.indices)
+        func root(_ index: Int) -> Int {
+            var index = index
+            while parent[index] != index { index = parent[index] }
+            return index
+        }
+        for face in faces {
+            for edge in face.edges {
+                let (start, end) = (Int(bitPattern: edge.start), Int(bitPattern: edge.end))
+                guard renamed[start] == renamed[end] else { continue }
+                let (a, b) = (root(start), root(end))
+                parent[Swift.max(a, b)] = Swift.min(a, b)
+            }
+        }
         var fans = [Int](repeating: 0, count: faces.count)
         for (number, face) in faces.enumerated() {
-            let corners = face.vertices.map { Int(bitPattern: $0) }
+            let corners = face.vertices.map { root(Int(bitPattern: $0)) }
             fans[number] = corners.count - 2
             for (second, third) in zip(corners.dropFirst(), corners.dropFirst(2)) {
                 let ring = SIMD3(corners[0], second, third)
@@ -958,7 +998,9 @@ extension Mesh {
             let corners = triangle.corners
             result.append(Polygon(Self.index(corners.x), Self.index(corners.y), Self.index(corners.z)))
         }
-        let whole = faces.indices.filter { fans[$0] == 0 }.map { faces[$0] }
+        let whole = faces.indices.filter { fans[$0] == 0 }.map { number in
+            faces[number].map { Self.index(root(Int(bitPattern: $0))) }
+        }
         var used = [Int?](repeating: nil, count: values.count)
         var kept: [Vertex] = []
         let polygons = (whole + result).map { face in
