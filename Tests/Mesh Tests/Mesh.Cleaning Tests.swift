@@ -88,6 +88,28 @@ extension `Mesh.Cleaning Tests` {
 }
 
 extension `Mesh.Cleaning Tests` {
+    static func mesh(_ places: [Space], _ faces: [[Int]]) throws -> Mesh<Space> {
+        let polygons = faces.map { face in
+            let corners = face.map { Index<Space>(_unchecked: Ordinal(UInt($0))) }
+            return Polygon(corners[0], corners[1], corners[2], remaining: Array(corners.dropFirst(3)))
+        }
+        return try Mesh(vertices: places, faces: polygons)
+    }
+
+    @Test
+    func `two thin triangles that divide each other again and again are cleaned`() throws {
+        let places: [Space] = [
+            Point(x: 0.24948218414572215, y: -0.4496799722021427, z: 0.0008378436521352039),
+            Point(x: 0.24948213109018524, y: -0.4496799701412332, z: 0.0008377806126975806),
+            Point(x: 0.24877703437773685, y: -0.44965258109537776, z: 7.953315828180963e-17),
+            Point(x: 0.255239378101808, y: -0.4501429858970087, z: 0.008084980331004826),
+        ]
+        let cleaned = try Self.mesh(places, [[3, 2, 1], [3, 1, 0]]).cleaned(within: 1e-8)
+        #expect(cleaned.faces.count <= 2)
+    }
+}
+
+extension `Mesh.Cleaning Tests` {
     @Test
     func `faces on both sides of a slit are not joined into one that folds back`() throws {
         let places = [(0.0, 0.0), (1, 0), (1, 1), (1, 2), (0, 2), (1, 0), (2, 0), (2, 2)].map { Space(x: $0.0, y: $0.1, z: 0) }

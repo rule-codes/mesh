@@ -968,7 +968,8 @@ extension Mesh {
     public func cleaned<Scalar: BinaryFloatingPoint>(
         within limit: Scalar
     ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
-        try cleaned(within: limit, position: { $0 }, vertex: { _, _, _, position in position })
+        let result = try cleaned(within: limit, position: { $0 }, vertex: { _, _, _, position in position })
+        return isWatertight ? Self.sealed(result) : result
     }
 
     @inlinable

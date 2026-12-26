@@ -10,7 +10,7 @@ extension Mesh {
         @usableFromInline var pending: [Int] = []
         @usableFromInline var moved: [SIMD2<Int>: Int] = [:]
         @usableFromInline var count: Int
-        var divided: Set<SIMD3<Int>> = []
+        var divided: [SIMD3<Int>: Int] = [:]
 
         @usableFromInline
         init(points: [SIMD3<Double>], vertices: Int, limit: Double) {
@@ -89,8 +89,11 @@ extension Mesh.Cleaning {
                 collapse(Swift.max(first, second), into: Swift.min(first, second))
             } else if height(triangle.places, above: longest) < limit {
                 let ordered = [triangle.places.x, triangle.places.y, triangle.places.z].sorted()
-                let isFirst = divided.insert(SIMD3(ordered[0], ordered[1], ordered[2])).inserted
-                if isFirst || lengths[shortest] >= 4 * limit {
+                let key = SIMD3(ordered[0], ordered[1], ordered[2])
+                let arrivals = divided[key, default: 0]
+                divided[key] = arrivals + 1
+                let widest = 4 * limit * Double(sign: .plus, exponent: Swift.max(arrivals - 3, 0), significand: 1)
+                if arrivals == 0 || lengths[shortest] >= widest {
                     split(number, along: longest)
                 } else {
                     let (first, second) = (triangle.places[shortest], triangle.places[(shortest + 1) % 3])

@@ -205,6 +205,19 @@
         }
 
         @Test
+        func `sheets that cleaning brings together leave a surface closed by its vertex numbers`() throws {
+            let (o, e) = (1 - 1e-10, 1e-10)
+            let neck = try Self.cube(0, 0, 0).union(Self.cube(o, o, 0))
+            let notch = try Self.cube(0, 0, 0).subtracting(Self.box(e, 0.5, -0.5, 1, 1, 2))
+            for (result, volume) in [(neck, 2), (notch, 0.5)] {
+                #expect(Self.isClosed(result))
+                let cleaned = try result.cleaned(within: 1e-8)
+                #expect(Self.isClosed(cleaned))
+                #expect(abs(try cleaned.volume() - volume) < 1e-6)
+            }
+        }
+
+        @Test
         func `a part thinner than the tolerance is no part of a result`() throws {
             let cube = Self.cube(0, 0, 0)
             let slanted = cube.map { Point(x: $0.x, y: $0.y, z: $0.z == 1 ? 1 + 1.8e-8 * $0.x : $0.z) }
