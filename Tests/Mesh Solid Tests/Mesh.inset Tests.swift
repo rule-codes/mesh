@@ -181,6 +181,64 @@
             try Self.checked(one.union(other).inset(by: distance), volume: volume)
         }
 
+        @Test(arguments: [(237, 82, 0.67), (1817, 116, 0.304)])
+        func `a corner that the moved faces throw far off leaves the volume of an inset`(
+            seed: Int,
+            faces: Int,
+            volume: Double
+        ) throws {
+            var state = UInt64(seed) &* 7919 &+ 17
+            func chance(_ low: Double, _ high: Double) -> Double {
+                state &+= 0x9E37_79B9_7F4A_7C15
+                var value = (state ^ (state >> 30)) &* 0xBF58_476D_1CE4_E5B9
+                value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+                return low + (high - low) * (Double((value ^ (value >> 31)) >> 11) * 0x1p-53)
+            }
+            func count(_ number: Int) -> Int { Int(chance(0, 1) * Double(number)) }
+            func shape() -> Mesh<Space> {
+                switch count(5) {
+                case 0:
+                    let (a, b, c) = (chance(0.3, 0.8), chance(0.3, 0.8), chance(0.3, 0.8))
+                    return Self.box(-a, -b, -c, 2 * a, 2 * b, 2 * c)
+
+                case 1: return .sphere(radius: chance(0.4, 0.8), divisions: 2)
+
+                case 2:
+                    let (radius, height) = (chance(0.3, 0.7), chance(0.6, 1.6))
+                    return .cylinder(radius: radius, height: height, meridians: Cardinal(UInt(8 + count(9))))
+
+                case 3:
+                    let (radius, height) = (chance(0.3, 0.8), chance(0.6, 1.6))
+                    return .cone(radius: radius, height: height, meridians: Cardinal(UInt(8 + count(9))))
+
+                default: return .sphere(radius: chance(0.4, 0.8), divisions: 1)
+                }
+            }
+            func placed(_ mesh: Mesh<Space>, within far: Double) -> Mesh<Space> {
+                var (w, x, y, z) = (chance(-1, 1), chance(-1, 1), chance(-1, 1), chance(-1, 1))
+                let length = (w * w + x * x + y * y + z * z).squareRoot()
+                (w, x, y, z) = (w / length, x / length, y / length, z / length)
+                let move = (chance(-far, far), chance(-far, far), chance(-far, far))
+                return mesh.map { point in
+                    let (a, b, c) = (point.x, point.y, point.z)
+                    let first = (1 - 2 * (y * y + z * z)) * a + 2 * (x * y - w * z) * b + 2 * (x * z + w * y) * c
+                    let second = 2 * (x * y + w * z) * a + (1 - 2 * (x * x + z * z)) * b + 2 * (y * z - w * x) * c
+                    let third = 2 * (x * z - w * y) * a + 2 * (y * z + w * x) * b + (1 - 2 * (x * x + y * y)) * c
+                    return Space(x: first + move.0, y: second + move.1, z: third + move.2)
+                }
+            }
+            var solid = placed(shape(), within: 0.1)
+            for _ in 0..<(2 + count(3)) {
+                let other = placed(shape(), within: 0.6)
+                solid = try count(3) == 0 ? solid.subtracting(other) : solid.union(other)
+            }
+            let result = try solid.inset(by: chance(0.02, 0.2))
+            #expect(solid.faces.count == faces)
+            #expect(result.isWatertight)
+            #expect(result.disagreeing.isEmpty)
+            #expect(abs(try result.volume() - volume) < 0.02)
+        }
+
         @Test
         func `an inset of a surface that crosses itself stops when it is cancelled`() throws {
             let box = try Self.prism([(0, 0), (8, 0), (8, 1), (4, 1), (4, 4), (0, 4)], height: 4)

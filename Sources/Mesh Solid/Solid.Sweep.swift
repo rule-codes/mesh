@@ -22,10 +22,16 @@
         ) {
             self.distance = abs(Double(distance))
             let places = mesh.vertices.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) }
-            let ends = moved.vertices.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) }
             let rings = level.mesh.faces.map { face in face.vertices.map { Int(bitPattern: $0) } }
             let normals = rings.map { ring in Self.unit(Self.area(ring.map { places[$0] })) }
             let ways = normals.map { distance < 0 ? -$0 : $0 }
+            let ends = Self.reined(
+                moved.vertices.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) },
+                from: places,
+                rings: rings,
+                ways: ways,
+                distance: self.distance
+            )
             faces = zip(rings, ways).map { Face(way: $1, origin: places[$0[0]]) }
             var owners: [Solid.Edge: Int] = [:]
             for (group, ring) in rings.enumerated() { for edge in Self.edges(ring) { owners[edge] = group } }
@@ -131,6 +137,24 @@
                 parts[groups[number]].next[edge.start] = edge.end
             }
             return parts
+        }
+
+        private static func reined(
+            _ ends: [SIMD3<Double>],
+            from places: [SIMD3<Double>],
+            rings: [[Int]],
+            ways: [SIMD3<Double>],
+            distance: Double
+        ) -> [SIMD3<Double>] {
+            var around = [[SIMD3<Double>]](repeating: [], count: places.count)
+            for (ring, way) in zip(rings, ways) { for corner in ring { around[corner].append(way) } }
+            return ends.indices.map { corner in
+                let step = ends[corner] - places[corner]
+                guard (step * step).sum() > 1024 * distance * distance,
+                    around[corner].contains(where: { abs((step * $0).sum() - distance) > 0x1p-20 * distance })
+                else { return ends[corner] }
+                return places[corner] + unit(around[corner].reduce(SIMD3(), +)) * distance
+            }
         }
 
         private static func spreading(_ borders: [Border], _ ways: [SIMD3<Double>]) -> Set<Int> {
