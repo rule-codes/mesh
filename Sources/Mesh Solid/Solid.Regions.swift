@@ -137,7 +137,7 @@
         private func way(from side: Int) -> (origin: SIMD3<Double>, way: SIMD3<Double>) {
             let cell = cells[side / 2]
             let (a, b, c) = corners(cell)
-            let normal = Solid.Sweep.unit(arrangement.flats[cell.flat].nearNormal)
+            let normal = Solid.Sweep.unit(arrangement.flats[cell.flat].near.normal)
             return ((a + b + c) / 3, side.isMultiple(of: 2) ? normal : -normal)
         }
 

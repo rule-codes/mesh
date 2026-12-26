@@ -1,44 +1,73 @@
 #if Solid
     import Bounding
     import Integer
+    import Mesh
     import Vector
 
     extension Solid {
         struct Levelling {
-            private(set) var moved: [Int: Homogeneous] = [:]
-            private(set) var keys: [Int: Flat.Key] = [:]
+            private(set) var moved: [Site?]
+            private(set) var flats: [Flat?]
         }
     }
 
     extension Solid.Levelling {
-        init(_ rings: [[Int]], places: [SIMD3<Double>], points: [Solid.Whole], shift: Int, within limit: Double) {
-            let slopes = rings.map { ring in Slope(ring.map { places[$0] }) }
+        init(rings count: Int, sites: Int) {
+            moved = Array(repeating: nil, count: sites)
+            flats = Array(repeating: nil, count: count)
+        }
+
+        init(
+            _ rings: Mesh<SIMD3<Double>>.Rings,
+            places: [SIMD3<Double>],
+            sites: [Solid.Site],
+            unit: Double,
+            scale: Int,
+            within limit: Double
+        ) {
+            self.init(rings: rings.count, sites: sites.count)
+            let slopes = rings.indices.map { Slope(rings.corners[rings[$0]], places) }
             var levels: [Level] = []
-            var constraints: [Int: [Int]] = [:]
+            var later: [Int] = []
+            var last = [Int](repeating: -1, count: sites.count)
+            var marks = [Int](repeating: -1, count: sites.count)
             for members in Self.groups(rings, places: places, slopes: slopes, within: limit) {
-                let corners = Set(members.flatMap { rings[$0] })
-                guard corners.count > (members.count > 1 ? 3 : 4), let slope = slopes[members[0]] else { continue }
-                let ring = rings[members[0]]
-                if let known = Self.key(through: ring, at: points), corners.allSatisfy({ known.holds(points[$0]) }) {
-                    for member in members { keys[member] = known }
+                guard let slope = slopes[members[0]] else { continue }
+                var corners: [Int] = []
+                for member in members {
+                    for corner in rings.corners[rings[member]] where marks[corner] != members[0] {
+                        marks[corner] = members[0]
+                        corners.append(corner)
+                    }
+                }
+                guard corners.count > (members.count > 1 ? 3 : 4) else { continue }
+                let ring = rings.corners[rings[members[0]]]
+                if let known = Self.flat(through: ring, at: sites, scale: scale), corners.allSatisfy({ known.holds(sites[$0]) }) {
+                    for member in members { flats[member] = known }
                     continue
                 }
-                let level = Level(slope.normal, through: points[ring[0]])
-                for member in members { keys[member] = level.key }
-                for corner in corners { constraints[corner, default: []].append(levels.count) }
-                levels.append(level)
+                let level = Level(slope.normal, through: sites[ring[ring.startIndex]], scale: scale)
+                for member in members { flats[member] = level.flat }
+                for corner in corners {
+                    levels.append(level)
+                    later.append(last[corner])
+                    last[corner] = levels.count - 1
+                }
             }
-            for (corner, numbers) in constraints {
-                moved[corner] = Self.placed(points[corner], on: numbers.map { levels[$0] }, within: 64 * limit, shift: shift)
+            for corner in sites.indices where last[corner] >= 0 {
+                var own: [Level] = []
+                var number = last[corner]
+                while number >= 0 {
+                    own.append(levels[number])
+                    number = later[number]
+                }
+                moved[corner] = Self.placed(sites[corner], on: own.reversed(), within: 64 * limit, unit: unit, scale: scale)
             }
         }
 
-        private static func key(through ring: [Int], at points: [Solid.Whole]) -> Solid.Flat.Key? {
-            func point(_ corner: Int) -> Solid.Homogeneous {
-                Solid.Homogeneous(x: points[corner].x, y: points[corner].y, z: points[corner].z, w: .one)
-            }
+        private static func flat(through ring: ArraySlice<Int>, at sites: [Solid.Site], scale: Int) -> Solid.Flat? {
             for (second, third) in zip(ring.dropFirst(), ring.dropFirst(2)) {
-                if let found = Solid.Flat.Key.through(point(ring[0]), point(second), point(third)) { return found.key }
+                if let found = Solid.Flat.through(sites[ring[ring.startIndex]], sites[second], sites[third], scale: scale) { return found }
             }
             return nil
         }
@@ -50,30 +79,35 @@
             let origin: SIMD3<Double>
             let area: Double
 
-            init?(_ corners: [SIMD3<Double>]) {
+            init?(_ ring: ArraySlice<Int>, _ places: [SIMD3<Double>]) {
+                let origin = places[ring[ring.startIndex]]
                 var sum = SIMD3<Double>()
-                for (one, other) in zip(corners.dropFirst(), corners.dropFirst(2)) {
-                    let (a, b) = (one - corners[0], other - corners[0])
+                for position in ring.indices.dropFirst(2) {
+                    let (a, b) = (places[ring[position - 1]] - origin, places[ring[position]] - origin)
                     sum += SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
                 }
                 let length = (sum * sum).sum().squareRoot()
                 guard length > 0, length.isFinite else { return nil }
                 self.normal = sum / length
-                self.origin = corners[0]
+                self.origin = origin
                 self.area = length
             }
         }
 
         private static func groups(
-            _ rings: [[Int]],
+            _ rings: Mesh<SIMD3<Double>>.Rings,
             places: [SIMD3<Double>],
             slopes: [Slope?],
             within limit: Double
         ) -> [[Int]] {
-            let boxes = rings.map { ring in
-                let corners = ring.map { places[$0] }
-                let lower = corners.reduce(corners[0]) { pointwiseMin($0, $1) } - limit
-                let upper = corners.reduce(corners[0]) { pointwiseMax($0, $1) } + limit
+            let boxes = rings.indices.map { face in
+                let ring = rings.corners[rings[face]]
+                var (lower, upper) = (places[ring[ring.startIndex]], places[ring[ring.startIndex]])
+                for corner in ring.dropFirst() {
+                    lower = pointwiseMin(lower, places[corner])
+                    upper = pointwiseMax(upper, places[corner])
+                }
+                (lower, upper) = (lower - limit, upper + limit)
                 return Bounding.Box(lower: Vector([lower.x, lower.y, lower.z]), upper: Vector([upper.x, upper.y, upper.z]))
             }
             let hierarchy = Bounding.Hierarchy(boxes)
@@ -88,7 +122,7 @@
                 while position < group.count {
                     for other in hierarchy.candidates(overlapping: boxes[group[position]]) where !isGrouped[other] {
                         guard let next = slopes[other], abs((next.normal * slope.normal).sum()) > 0.5,
-                            rings[other].allSatisfy({ abs(((places[$0] - slope.origin) * slope.normal).sum()) <= limit })
+                            rings.corners[rings[other]].allSatisfy({ abs(((places[$0] - slope.origin) * slope.normal).sum()) <= limit })
                         else { continue }
                         isGrouped[other] = true
                         group.append(other)
@@ -104,82 +138,73 @@
     extension Solid.Levelling {
         private struct Level {
             let slope: SIMD3<Double>
-            let key: Solid.Flat.Key
+            let flat: Solid.Flat
 
-            init(_ slope: SIMD3<Double>, through point: Solid.Whole) {
-                func whole(_ value: Double) -> Integer { Integer(Int((value * 0x1p50).rounded())) }
-                let normal = Solid.Whole(whole(slope.x), whole(slope.y), whole(slope.z))
+            init(_ slope: SIMD3<Double>, through site: Solid.Site, scale: Int) {
                 self.slope = slope
-                self.key = Solid.Flat.Key(reducing: normal, offset: normal.dot(point))
+                let steps = slope * 0x1p50
+                let way = SIMD3(steps.x.rounded(), steps.y.rounded(), steps.z.rounded())
+                self.flat = Solid.Flat(facing: way, through: site, scale: scale)
             }
         }
 
         private static func placed(
-            _ point: Solid.Whole,
+            _ site: Solid.Site,
             on levels: [Level],
             within reach: Double,
-            shift: Int
-        ) -> Solid.Homogeneous? {
+            unit: Double,
+            scale: Int
+        ) -> Solid.Site? {
             var chosen: [Level] = []
             for level in levels where chosen.count < 3 {
-                let axes = (chosen + [level]).map(\.slope)
                 let isFree =
-                    switch axes.count {
-                    case 1: true
-                    case 2: (cross(axes[0], axes[1]) * cross(axes[0], axes[1])).sum() > 0x1p-20
-                    default: abs((axes[0] * cross(axes[1], axes[2])).sum()) > 0x1p-10
+                    switch chosen.count {
+                    case 0: true
+                    case 1: (Solid.Sweep.cross(chosen[0].slope, level.slope) * Solid.Sweep.cross(chosen[0].slope, level.slope)).sum() > 0x1p-20
+                    default: abs((chosen[0].slope * Solid.Sweep.cross(chosen[1].slope, level.slope)).sum()) > 0x1p-10
                     }
                 if isFree { chosen.append(level) }
             }
-            while !chosen.isEmpty, !chosen.allSatisfy({ $0.key.holds(point) }) {
-                let place = meeting(chosen.map(\.key), near: point)
-                if distance(from: point, to: place, shift: shift) <= reach { return place }
+            while !chosen.isEmpty, !chosen.allSatisfy({ $0.flat.holds(site) }) {
+                let place = meeting(chosen.map(\.flat), near: site, scale: scale)
+                let way = (place.rough.place - site.rough.place).high * unit
+                if (way * way).sum().squareRoot() <= reach { return place }
                 chosen.removeLast()
             }
             return nil
         }
 
-        private static func cross(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> SIMD3<Double> {
-            SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+        private static func meeting(_ flats: [Solid.Flat], near site: Solid.Site, scale: Int) -> Solid.Site {
+            func kept(_ axis: Int) -> Solid.Flat {
+                Solid.Flat(facing: SIMD3(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0), through: site, scale: scale)
+            }
+            switch flats.count {
+            case 1:
+                let free = largest(flats[0].fine.normal, within: flats[0].fine.reach) { flats[0].key.normal }
+                return Solid.Site.at(.planes(flats[0], kept((free + 1) % 3), kept((free + 2) % 3)), scale: scale)
+
+            case 2:
+                let way = flats[0].fine.normal.cross(flats[1].fine.normal)
+                let free = largest(way, within: 0x1p3 * (flats[0].fine.reach + flats[1].fine.reach) + 0x1p-98) {
+                    flats[0].key.normal.cross(flats[1].key.normal)
+                }
+                return Solid.Site.at(.planes(flats[0], flats[1], kept(free)), scale: scale)
+
+            default: return Solid.Site.at(.planes(flats[0], flats[1], flats[2]), scale: scale)
+            }
         }
 
-        private static func distance(from point: Solid.Whole, to place: Solid.Homogeneous, shift: Int) -> Double {
-            let steps = [(place.x, point.x), (place.y, point.y), (place.z, point.z)].map { reached, start in
-                let (over, power) = (reached - start * place.w).approximation(scaled: Double.self)
-                let (under, scale) = place.w.approximation(scaled: Double.self)
-                return Double(sign: .plus, exponent: power - scale - shift, significand: over / under)
-            }
-            return steps.reduce(0) { $0 + $1 * $1 }.squareRoot()
-        }
-
-        private static func meeting(_ keys: [Solid.Flat.Key], near point: Solid.Whole) -> Solid.Homogeneous {
-            func axis(_ value: Int) -> Solid.Whole {
-                Solid.Whole(Integer(value == 0 ? 1 : 0), Integer(value == 1 ? 1 : 0), Integer(value == 2 ? 1 : 0))
-            }
-            func kept(_ value: Int) -> Solid.Flat.Key {
-                Solid.Flat.Key(normal: axis(value), offset: value == 0 ? point.x : value == 1 ? point.y : point.z)
-            }
-            func largest(_ way: Solid.Whole) -> Int {
+        private static func largest(_ way: Solid.Twofold, within reach: Double, exactly whole: () -> Solid.Whole) -> Int {
+            let (x, y, z) = (way.lane(0), way.lane(1), way.lane(2))
+            func size(_ part: Solid.Twofold) -> Solid.Twofold { part.high.x < 0 ? Solid.Twofold(high: -part.high, low: -part.low) : part }
+            let (first, second, third) = (size(x), size(y), size(z))
+            let ways = [(first - second).high.x, (first - third).high.x, (second - third).high.x]
+            guard ways.allSatisfy({ abs($0) > 4 * reach + 0x1p-98 }) else {
+                let way = whole()
                 let sizes = [way.x.magnitude, way.y.magnitude, way.z.magnitude]
                 return sizes[0] >= sizes[1] && sizes[0] >= sizes[2] ? 0 : sizes[1] >= sizes[2] ? 1 : 2
             }
-            let planes: [Solid.Flat.Key]
-            switch keys.count {
-            case 1:
-                let free = largest(keys[0].normal)
-                planes = keys + [kept((free + 1) % 3), kept((free + 2) % 3)]
-
-            case 2: planes = keys + [kept(largest(keys[0].normal.cross(keys[1].normal)))]
-            default: planes = keys
-            }
-            let sides = [
-                planes[1].normal.cross(planes[2].normal), planes[2].normal.cross(planes[0].normal),
-                planes[0].normal.cross(planes[1].normal),
-            ]
-            func sum(_ part: (Solid.Whole) -> Integer) -> Integer {
-                zip(planes, sides).reduce(Integer.zero) { $0 + $1.0.offset * part($1.1) }
-            }
-            return Solid.Homogeneous(x: sum(\.x), y: sum(\.y), z: sum(\.z), w: planes[0].normal.dot(sides[0])).halved
+            return ways[0] > 0 && ways[1] > 0 ? 0 : ways[2] > 0 ? 1 : 2
         }
     }
 #endif

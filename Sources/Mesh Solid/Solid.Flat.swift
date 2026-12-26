@@ -4,83 +4,102 @@
 
     extension Solid {
         final class Flat {
-            let normal: Whole
-            let offset: Integer
-            let nearNormal: SIMD3<Double>
-            let nearOffset: Double
-            let axis: Int
-            let up: Int
-            let number: Int
-            private let exponents: SIMD2<Int>
-            private var axes: [Int: Whole] = [:]
-            private(set) lazy var fine: (normal: Twofold, offset: Twofold) = {
-                func parts(_ value: Integer, _ scale: Int) -> (high: Double, low: Double) {
-                    let dropped = Swift.max(value.length - 106, 0)
-                    guard let digits = (value.magnitude >> dropped).exactly(UInt128.self) else {
-                        preconditionFailure("A number of 106 digits fits")
-                    }
-                    let sign = value.isNegative ? -1.0 : 1.0
-                    let (above, below) = (Double(UInt64(digits >> 53)), Double(UInt64(digits & (1 << 53 - 1))))
-                    let first = sign * Double(sign: .plus, exponent: dropped - scale + 53, significand: above)
-                    let second = sign * Double(sign: .plus, exponent: dropped - scale, significand: below)
-                    let high = first + second
-                    return (high, second - (high - first))
-                }
-                let (x, y, z) = (parts(normal.x, exponents.x), parts(normal.y, exponents.x), parts(normal.z, exponents.x))
-                let level = parts(offset, exponents.y)
-                return (
-                    Twofold(high: SIMD3(x.high, y.high, z.high), low: SIMD3(x.low, y.low, z.low)),
-                    Twofold(high: SIMD3(repeating: level.high), low: SIMD3(repeating: level.low))
-                )
-            }()
+            let fine: Fine
+            let near: Front
+            var number = -1
+            private let origin: Origin
+            private var known: Key?
 
-            init(_ key: Key, number: Int, scale: Int) {
-                self.number = number
-                normal = key.normal
-                offset = key.offset
-                let parts = [key.normal.x, key.normal.y, key.normal.z]
-                let exponent = parts.lazy.map(\.length).max() ?? 0
-                func near(_ value: Integer, _ scale: Int) -> Double {
-                    let (significand, power) = value.approximation(scaled: Double.self)
-                    return Double(sign: .plus, exponent: power - scale, significand: significand)
-                }
-                nearNormal = SIMD3(near(parts[0], exponent), near(parts[1], exponent), near(parts[2], exponent))
-                nearOffset = near(key.offset, exponent + scale)
-                exponents = SIMD2(exponent, exponent + scale)
-                let sizes = [abs(nearNormal.x), abs(nearNormal.y), abs(nearNormal.z)]
-                axis = sizes[0] >= sizes[1] && sizes[0] >= sizes[2] ? 0 : sizes[1] >= sizes[2] ? 1 : 2
-                up = parts[axis].direction
+            private init(_ fine: Fine, origin: Origin, known: Key? = nil) {
+                self.fine = fine
+                self.near = Front(fine)
+                self.origin = origin
+                self.known = known
             }
         }
     }
 
     extension Solid.Flat {
+        private enum Origin {
+            case key
+            case corners(Solid.Site, Solid.Site, Solid.Site)
+            case slope(SIMD3<Double>, Solid.Site)
+        }
 
-        var u: Int { (axis + 1) % 3 }
-        var v: Int { (axis + 2) % 3 }
+        convenience init(_ key: Key, scale: Int) { self.init(Fine(key, scale: scale), origin: .key, known: key) }
 
-        func axis(with other: Solid.Flat) -> Solid.Whole {
-            if let axis = axes[other.number] { return axis }
-            let axis = normal.cross(other.normal)
-            axes[other.number] = axis
-            return axis
+        convenience init(facing way: SIMD3<Double>, through site: Solid.Site, scale: Int) {
+            let origin = Origin.slope(way, site)
+            if let fine = Fine(facing: way, through: site) {
+                self.init(fine, origin: origin)
+            } else {
+                let key = Self.key(origin)
+                self.init(Fine(key, scale: scale), origin: origin, known: key)
+            }
+        }
+
+        static func through(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site, scale: Int) -> Solid.Flat? {
+            if let fine = Fine(a, b, c) { return Solid.Flat(fine, origin: .corners(a, b, c)) }
+            guard let key = Key.through(a.point, b.point, c.point)?.key else { return nil }
+            return Solid.Flat(Fine(key, scale: scale), origin: .corners(a, b, c), known: key)
+        }
+
+        private static func key(_ origin: Origin) -> Key {
+            switch origin {
+            case .key: preconditionFailure("A plane made from its numbers knows them")
+
+            case .corners(let a, let b, let c):
+                guard let key = Key.through(a.point, b.point, c.point)?.key else {
+                    preconditionFailure("The corners of a plane are not on one line")
+                }
+                return key
+
+            case .slope(let way, let site):
+                let normal = Solid.Whole(Integer(Int(way.x)), Integer(Int(way.y)), Integer(Int(way.z)))
+                return Key(facing: normal, offset: normal.dot(site.point.whole))
+            }
+        }
+
+        var key: Key {
+            if let known { return known }
+            let key = Self.key(origin)
+            known = key
+            return key
+        }
+
+        func isSame(as other: Solid.Flat) -> Bool {
+            self === other || !fine.isApart(from: other.fine, axis: near.axis) && key.isSame(as: other.key)
+        }
+
+        func holds(_ site: Solid.Site) -> Bool {
+            if site.lies(on: self) { return true }
+            switch origin {
+            case .key: break
+            case .corners(let a, let b, let c): if site === a || site === b || site === c { return true }
+            case .slope(_, let through): if site === through { return true }
+            }
+            return side(site, within: 0) == 0
         }
 
         func height(_ site: Solid.Site) -> Integer { rise(of: site.point).value }
 
         private func rise(of point: Solid.Homogeneous) -> Integer.Sum {
+            let key = key
             var sum = Integer.Sum()
-            sum.add(normal.x, point.x)
-            sum.add(normal.y, point.y)
-            sum.add(normal.z, point.z)
-            sum.subtract(offset, point.w)
+            sum.add(key.normal.x, point.x)
+            sum.add(key.normal.y, point.y)
+            sum.add(key.normal.z, point.z)
+            sum.subtract(key.offset, point.w)
             return sum
         }
 
-        func side(_ site: Solid.Site) -> Int {
-            let product = nearNormal * site.near
-            return Solid.direction(product.x + product.y + product.z - nearOffset) {
-                site.incidences.contains(Solid.Incidences.plane(number)) ? 0 : rise(of: site.point).sign
+        func side(_ site: Solid.Site, within bound: Double = Solid.slack) -> Int {
+            Solid.direction(near.height(of: site.near), within: Swift.max(bound, Solid.slack)) {
+                if site.incidences.contains(Solid.Incidences.plane(number)) { return 0 }
+                let (place, reach) = site.rough
+                return Solid.direction(fine.height(of: place), within: 0x1p3 * (reach + fine.reach) + 0x1p-98) {
+                    rise(of: site.point).sign
+                }
             }
         }
 
@@ -88,15 +107,15 @@
             if c === a || c === b { return 0 }
             let along = b.near - a.near
             let across = c.near - a.near
-            let (first, second) = (along[u] * across[v], along[v] * across[u])
-            let reach = abs(along[u]) + abs(along[v]) + abs(across[u]) + abs(across[v])
+            let (first, second) = (along[near.u] * across[near.v], along[near.v] * across[near.u])
+            let reach = abs(along[near.u]) + abs(along[near.v]) + abs(across[near.u]) + abs(across[near.v])
             let bound = reach * 0x1p-50 + (abs(first) + abs(second)) * 0x1p-50 + 0x1p-98
-            return Solid.direction(Double(up) * (first - second), within: Swift.min(bound, Solid.slack)) {
+            return Solid.direction(near.up * (first - second), within: Swift.min(bound, Solid.slack)) {
                 if a.incidences.areCollinear(with: b.incidences, and: c.incidences, in: number) { return 0 }
                 let ((start, one), (end, two), (top, three)) = (a.rough, b.rough, c.rough)
-                let turn = (end - start).cross(top - start).high[axis]
+                let turn = (end - start).cross(top - start).high[near.axis]
                 let blur = (one + two + three) * (reach + 0x1p-40)
-                return Solid.direction(Double(up) * turn, within: (reach + abs(first) + abs(second)) * 0x1p-96 + 0x1p-146 + 4 * blur) {
+                return Solid.direction(near.up * turn, within: (reach + abs(first) + abs(second)) * 0x1p-96 + 0x1p-146 + 4 * blur) {
                     turning(a.point, b.point, c.point).sign
                 }
             }
@@ -112,9 +131,9 @@
             var sum = Integer.Sum()
             func add(_ weight: Integer, _ one: Solid.Homogeneous, _ other: Solid.Homogeneous) {
                 var minor = Integer.Sum()
-                minor.add(one[u], other[v])
-                minor.subtract(one[v], other[u])
-                if up > 0 { sum.add(weight, minor.value) } else { sum.subtract(weight, minor.value) }
+                minor.add(one[near.u], other[near.v])
+                minor.subtract(one[near.v], other[near.u])
+                if near.up > 0 { sum.add(weight, minor.value) } else { sum.subtract(weight, minor.value) }
             }
             add(a.w, b, c)
             add(b.w, c, a)
@@ -123,13 +142,13 @@
         }
 
         func precedes(_ a: Solid.Site, _ b: Solid.Site) -> Bool {
-            let first = step(u, from: a, to: b)
-            return first != 0 ? first > 0 : step(v, from: a, to: b) > 0
+            let first = step(near.u, from: a, to: b)
+            return first != 0 ? first > 0 : step(near.v, from: a, to: b) > 0
         }
 
         func precedes(_ a: Solid.Site, _ b: Solid.Site, from start: Solid.Site, to end: Solid.Site) -> Bool {
             let way = end.near - start.near
-            let axis = abs(way[u]) >= abs(way[v]) ? u : v
+            let axis = abs(way[near.u]) >= abs(way[near.v]) ? near.u : near.v
             let ahead = step(axis, from: start, to: end)
             return ahead == 0 ? precedes(a, b) : step(axis, from: a, to: b) == ahead
         }

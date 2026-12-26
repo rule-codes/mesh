@@ -7,10 +7,9 @@
         struct Arrangement {
             let scale: Int
             private(set) var sites: [Site] = []
-            private(set) var flats: [Flat] = []
+            private var planes = Planes()
             private(set) var facets: [Facet] = []
             private var numbers: [Place: Int] = [:]
-            private var planes: [Flat.Key: Int] = [:]
             private var meetings: [Crossing: Int] = [:]
             private var lines: [Solid.Edge: Int] = [:]
             private var corners: [SIMD3<Int>: Int] = [:]
@@ -40,9 +39,11 @@
             var points: [Int] = []
         }
 
+        var flats: [Solid.Flat] { planes.flats }
+
         mutating func site(_ point: Solid.Homogeneous) -> Int { add(Solid.Site(point, scale: scale)) }
 
-        private mutating func add(_ site: Solid.Site) -> Int {
+        mutating func add(_ site: Solid.Site) -> Int {
             let place = Place(site: site)
             if let number = numbers[place] {
                 sites[number].incidences.formUnion(site.incidences)
@@ -99,9 +100,9 @@
             let carriers = known.planes.map { flats[$0] }
             return openPlanes(among: carriers)
                 ?? planes(among: carriers) { near, one, other in
-                    (near * near).sum() > 0x1p-40 || one.axis(with: other) != Solid.Whole(.zero, .zero, .zero)
+                    (near * near).sum() > 0x1p-40 || one.key.normal.cross(other.key.normal) != Solid.Whole(.zero, .zero, .zero)
                 } areFree: { _, axis, flat in
-                    !axis().dot(flat.normal).isZero
+                    !axis().dot(flat.key.normal).isZero
                 }
         }
 
@@ -109,7 +110,7 @@
             planes(among: carriers) { near, _, _ in
                 (near * near).sum() > 0x1p-20
             } areFree: { near, _, flat in
-                abs((near * flat.nearNormal).sum()) > 0x1p-10
+                abs((near * flat.near.normal).sum()) > 0x1p-10
             }
         }
 
@@ -123,9 +124,9 @@
             var second: (flat: Solid.Flat, near: SIMD3<Double>)?
             for flat in carriers.dropFirst() {
                 if let second {
-                    if areFree(second.near, { first.axis(with: second.flat) }, flat) { return (first, second.flat, flat) }
+                    if areFree(second.near, { first.key.normal.cross(second.flat.key.normal) }, flat) { return (first, second.flat, flat) }
                 } else {
-                    let near = Solid.Sweep.cross(first.nearNormal, flat.nearNormal)
+                    let near = Solid.Sweep.cross(first.near.normal, flat.near.normal)
                     if areApart(near, first, flat) { second = (flat, near) }
                 }
             }
@@ -138,7 +139,7 @@
             if one.isSame(as: site) { return SIMD3(1, 0, 0) }
             if two.isSame(as: site) { return SIMD3(0, 1, 0) }
             if three.isSame(as: site) { return SIMD3(0, 0, 1) }
-            let axis = flats[facet.flat].axis
+            let axis = flats[facet.flat].near.axis
             let (place, reach) = site.rough
             let (a, b, c) = (one.rough.place, two.rough.place, three.rough.place)
             let (first, second, third) = (a - place, b - place, c - place)
@@ -163,19 +164,16 @@
         }
 
         @discardableResult
-        mutating func add(_ corners: SIMD3<Int>, solid: Int, on known: Solid.Flat.Key? = nil) -> Bool {
-            let points = (sites[corners.x].point, sites[corners.y].point, sites[corners.z].point)
-            let (flat, isUp): (Int, Bool)
-            if let known, known.holds(points.0), known.holds(points.1), known.holds(points.2) {
-                flat = self.flat(known)
-                let turn = flats[flat].turn(sites[corners.x], sites[corners.y], sites[corners.z])
-                guard turn != 0 else { return false }
-                isUp = turn > 0
-            } else {
-                guard let found = Solid.Flat.Key.through(points.0, points.1, points.2) else { return false }
-                flat = self.flat(found.key)
-                isUp = found.isUp
-            }
+        mutating func add(_ corners: SIMD3<Int>, solid: Int, on known: Solid.Flat? = nil) -> Bool {
+            let (a, b, c) = (sites[corners.x], sites[corners.y], sites[corners.z])
+            let carrier =
+                if let known, known.holds(a), known.holds(b), known.holds(c) { known } else { Solid.Flat.through(a, b, c, scale: scale) }
+            guard let carrier else { return false }
+            let flat = planes.number(of: carrier)
+            if flat == sheets.count { sheets.append(Sheet()) }
+            let turn = flats[flat].turn(a, b, c)
+            guard turn != 0 else { return false }
+            let isUp = turn > 0
             let ring = isUp ? corners : SIMD3(corners.x, corners.z, corners.y)
             sheets[flat].facets.append(facets.count)
             for edge in Solid.edges(ring) {
@@ -189,14 +187,6 @@
             }
             facets.append(Solid.Facet(ring: ring, corners: corners, flat: flat, isUp: isUp, solid: solid))
             return true
-        }
-
-        private mutating func flat(_ key: Solid.Flat.Key) -> Int {
-            if let flat = planes[key] { return flat }
-            planes[key] = flats.count
-            flats.append(Solid.Flat(key, number: flats.count, scale: scale))
-            sheets.append(Sheet())
-            return flats.count - 1
         }
 
         private func box(_ one: Int) -> Bounding.Box<Double> { box(from: sites[one].near, to: sites[one].near) }
@@ -414,7 +404,7 @@
                 }
                 if let last { chains.append(last) }
             }
-            return chains.sorted { (sites[$0.edge.start].near[flat.u], $0.edge) < (sites[$1.edge.start].near[flat.u], $1.edge) }
+            return chains.sorted { (sites[$0.edge.start].near[flat.near.u], $0.edge) < (sites[$1.edge.start].near[flat.near.u], $1.edge) }
         }
 
         private func areAlong(_ one: Chain, _ other: Chain, _ flat: Solid.Flat) -> Bool {
@@ -432,9 +422,9 @@
             let boxes = segments.map { box($0.start, $0.end) }
             var cuts = chains.map(\.points)
             for one in segments.indices {
-                let reach = sites[segments[one].end].near[flat.u] + 2 * Solid.slack
+                let reach = sites[segments[one].end].near[flat.near.u] + 2 * Solid.slack
                 for other in segments.indices[(one + 1)...] {
-                    guard sites[segments[other].start].near[flat.u] <= reach else { break }
+                    guard sites[segments[other].start].near[flat.near.u] <= reach else { break }
                     guard boxes[one].overlaps(boxes[other]) else { continue }
                     let points = crossing(segments[one], segments[other], on: flat)
                     cuts[one] += points.first
@@ -559,17 +549,8 @@
         }
 
         private func windings(above cell: Solid.Cell) -> SIMD2<Int> {
-            let (a, b, c) = (sites[cell.ring.x].point, sites[cell.ring.y].point, sites[cell.ring.z].point)
-            let (first, second, third) = (b.w * c.w, a.w * c.w, a.w * b.w)
-            let origin = Solid.Site(
-                Solid.Homogeneous(
-                    x: a.x * first + b.x * second + c.x * third,
-                    y: a.y * first + b.y * second + c.y * third,
-                    z: a.z * first + b.z * second + c.z * third,
-                    w: a.w * first * Integer(3)
-                ),
-                scale: scale
-            )
+            let (a, b, c) = (sites[cell.ring.x], sites[cell.ring.y], sites[cell.ring.z])
+            let origin = Solid.Site.at(.centre(a, b, c), scale: scale)
             var state: UInt64 = 0x9E37_79B9_7F4A_7C15
             func next() -> Int {
                 state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
@@ -578,7 +559,7 @@
             let flat = flats[cell.flat]
             while true {
                 var way = SIMD3(next(), next(), next()) / 16
-                way[flat.axis] = 512
+                way[flat.near.axis] = 512
                 let rise = rise(of: flat, along: way)
                 guard rise != 0 else { continue }
                 if rise < 0 { way = 0 &- way }
@@ -587,9 +568,9 @@
         }
 
         private func rise(of flat: Solid.Flat, along way: SIMD3<Int>) -> Int {
-            let product = flat.nearNormal * (SIMD3<Double>(way) / 512)
+            let product = flat.near.normal * (SIMD3<Double>(way) / 512)
             return Solid.direction(product.x + product.y + product.z) {
-                flat.normal.dot(Solid.Whole(Integer(way.x), Integer(way.y), Integer(way.z))).direction
+                flat.key.normal.dot(Solid.Whole(Integer(way.x), Integer(way.y), Integer(way.z))).direction
             }
         }
 

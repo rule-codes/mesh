@@ -13,7 +13,7 @@
             let limit: Double
             var arrangement: Arrangement
             var sources: [Solid.Source] = []
-            private var originals: [Solid.Arrangement.Place: Point<3, Scalar>] = [:]
+            private var points: [Point<3, Scalar>] = []
         }
     }
 
@@ -37,48 +37,52 @@
                     return number
                 }
             }
-            let coordinates = points.flatMap { [$0.x, $0.y, $0.z] }
-            guard coordinates.allSatisfy(\.isFinite) else { throw .nonfinite }
-            let exact = coordinates.map { number in
-                do { return try Rational(exactly: number) } catch { preconditionFailure("A finite number is a ratio") }
+            guard points.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { throw .nonfinite }
+            var (shift, reach) = (0, Int.min / 2)
+            for point in points {
+                for number in [point.x, point.y, point.z] where number != 0 {
+                    shift = Swift.max(shift, number.significandWidth - Int(number.exponent))
+                    reach = Swift.max(reach, Int(number.exponent) + 1)
+                }
             }
-            let shift = exact.reduce(0) { Swift.max($0, $1.denominator.length - 1) }
-            let reach = coordinates.lazy.filter { $0 != 0 }.reduce(Int.min / 2) { Swift.max($0, Int($1.exponent) + 1) }
+            self.points = points
             self.shift = shift
             self.scale = reach == Int.min / 2 ? 0 : reach + shift + room
             self.limit = Double(sign: .plus, exponent: shift - scale, significand: Double(limit))
             self.arrangement = Solid.Arrangement(scale: scale)
-            let wholes = points.indices.map { index in
-                func whole(_ axis: Int) -> Integer {
-                    let value = exact[3 * index + axis]
-                    return value.numerator << (shift - (value.denominator.length - 1))
-                }
-                return Solid.Whole(whole(0), whole(1), whole(2))
+            let isNear = Self.isNear(points)
+            let unit = Double(sign: .plus, exponent: shift - scale, significand: 1)
+            let own = points.map { point in
+                isNear
+                    ? Solid.Site(exactly: SIMD3(Double(point.x), Double(point.y), Double(point.z)) * unit, scale: scale)
+                    : Solid.Site(Self.whole(point, shift: shift), scale: scale)
             }
-            var levelling = Solid.Levelling()
+            var levelling = Solid.Levelling(rings: operands.reduce(0) { $0 + $1.rings.count }, sites: points.count)
             if limit > 0 {
+                var rings = Mesh<SIMD3<Double>>.Rings()
+                for (operand, places) in zip(operands, places) {
+                    for face in operand.rings.indices {
+                        for corner in operand.rings.corners[operand.rings[face]] { rings.corners.append(places[corner]) }
+                        rings.close()
+                    }
+                }
                 levelling = Solid.Levelling(
-                    zip(operands, places).flatMap { operand, places in
-                        operand.rings.indices.map { face in operand.rings.corners[operand.rings[face]].map { places[$0] } }
-                    },
+                    rings,
                     places: points.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) },
-                    points: wholes,
-                    shift: shift,
+                    sites: own,
+                    unit: Double(sign: .plus, exponent: scale - shift, significand: 1),
+                    scale: scale,
                     within: Double(limit)
                 )
             }
-            let sites = wholes.indices.map { index in
-                let whole = wholes[index]
-                let place = levelling.moved[index] ?? Solid.Homogeneous(x: whole.x, y: whole.y, z: whole.z, w: .one)
-                let site = arrangement.site(place)
-                if levelling.moved[index] != nil {
-                    originals[Solid.Arrangement.Place(site: arrangement.sites[site])] = points[index]
-                }
-                return site
+            let sites = own.indices.map { index in
+                let number = arrangement.add(levelling.moved[index] ?? own[index])
+                if levelling.moved[index] != nil { arrangement.sites[number].original = index }
+                return number
             }
             var first = 0
             for (solid, operand) in operands.enumerated() {
-                let keys = operand.rings.indices.map { levelling.keys[first + $0] }
+                let keys = operand.rings.indices.map { levelling.flats[first + $0] }
                 first += operand.rings.count
                 try add(operand.rings, at: places[solid].map { sites[$0] }, on: keys, solid: solid, isSurface: isFirstSurface && solid == 0)
             }
@@ -87,7 +91,7 @@
         private mutating func add(
             _ rings: Mesh<SIMD3<Double>>.Rings,
             at sites: [Int],
-            on keys: [Solid.Flat.Key?],
+            on keys: [Solid.Flat?],
             solid: Int,
             isSurface: Bool
         ) throws(Mesh<Point<3, Scalar>>.Error) {
@@ -119,10 +123,26 @@
     }
 
     extension Solid.Work {
+        private static func isNear(_ points: [Point<3, Scalar>]) -> Bool {
+            guard Scalar.significandBitCount <= Double.significandBitCount else { return false }
+            return points.allSatisfy { point in
+                [point.x, point.y, point.z].allSatisfy { $0 == 0 || abs(Int($0.exponent)) < 0x100 }
+            }
+        }
+
+        private static func whole(_ point: Point<3, Scalar>, shift: Int) -> Solid.Homogeneous {
+            func whole(_ value: Scalar) -> Integer {
+                let ratio: Rational
+                do { ratio = try Rational(exactly: value) } catch { preconditionFailure("A finite number is a ratio") }
+                return ratio.numerator << (shift - (ratio.denominator.length - 1))
+            }
+            return Solid.Homogeneous(x: whole(point.x), y: whole(point.y), z: whole(point.z), w: .one)
+        }
+
         private static var isDouble: Bool { Scalar.significandBitCount == 52 && Scalar.exponentBitCount == 11 }
 
         func position(_ site: Solid.Site) -> Point<3, Scalar> {
-            if !originals.isEmpty, let original = originals[Solid.Arrangement.Place(site: site)] { return original }
+            if let original = site.original { return points[original] }
             func isNormal(_ value: Double) -> Bool { value == 0 || value.isNormal }
             if Self.isDouble {
                 let place = site.near * Double(sign: .plus, exponent: scale - shift, significand: 1)

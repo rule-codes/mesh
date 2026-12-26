@@ -17,6 +17,29 @@
             self.init(x: numerators.x, y: numerators.y, z: numerators.z, w: divisor)
         }
 
+        init(exactly near: SIMD3<Double>, scale: Int) {
+            func whole(_ value: Double) -> Integer {
+                guard value != 0 else { return .zero }
+                let digits = Int(value.significand * 0x1p52)
+                return Integer(value < 0 ? -digits : digits) << (Int(value.exponent) - Double.significandBitCount + scale)
+            }
+            self.init(x: whole(near.x), y: whole(near.y), z: whole(near.z), w: .one)
+        }
+
+        func rest(_ axis: Int, from near: Double, scale: Int) -> Double {
+            guard near != 0 else { return 0 }
+            let value = self[axis]
+            if w == .one, value.length - value.magnitude.zeros.trailing <= Double.significandBitCount + 1 { return 0 }
+            let power = Int(near.exponent) - Double.significandBitCount
+            let digits = Integer(Int(near.significand * 0x1p52)) * w
+            let places = scale + power
+            let whole = near < 0 ? -digits : digits
+            let rest = places < 0 ? (value << -places) - whole : value - (whole << places)
+            guard !rest.isZero else { return 0 }
+            let (significand, exponent) = Rational.approximation(of: rest, over: w, scaled: Double.self)
+            return Double(sign: .plus, exponent: exponent - scale + Swift.min(places, 0), significand: significand)
+        }
+
         subscript(axis: Int) -> Integer { axis == 0 ? x : axis == 1 ? y : z }
 
         var whole: Solid.Whole { Solid.Whole(x, y, z) }

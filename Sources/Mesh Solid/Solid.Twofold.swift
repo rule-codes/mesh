@@ -33,6 +33,12 @@
             return Self(first, adding: rest.high / divisor.high)
         }
 
+        var size: SIMD3<Double> { pointwiseMax(high, -high) }
+
+        static func spread(_ one: SIMD3<Double>, _ two: SIMD3<Double>) -> SIMD3<Double> {
+            SIMD3(one.y * two.z + one.z * two.y, one.z * two.x + one.x * two.z, one.x * two.y + one.y * two.x)
+        }
+
         func rounded(within reach: Double) -> SIMD3<Double>? {
             let (least, most) = (high + (low - 2 * reach), high + (low + 2 * reach))
             return least == most ? least : nil
