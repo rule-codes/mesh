@@ -11,6 +11,7 @@
             let meshes: [Mesh<Vertex>]
             let shift: Int
             let scale: Int
+            let limit: Double
             var arrangement: Arrangement
             var sources: [Source] = []
             private var originals: [Solid.Arrangement.Place: Point<3, Scalar>] = [:]
@@ -53,6 +54,7 @@
             self.meshes = meshes
             self.shift = shift
             self.scale = reach == Int.min / 2 ? 0 : reach + shift + room
+            self.limit = Double(sign: .plus, exponent: shift - scale, significand: Double(limit))
             self.arrangement = Solid.Arrangement(scale: scale)
             let wholes = points.indices.map { index in
                 func whole(_ axis: Int) -> Integer {
@@ -266,7 +268,9 @@
                 }
             }
             guard volumes.0 || !hasArea(0), volumes.1 || !hasArea(1) else { throw .withoutVolume }
-            return try shell(operation.keeps, cells, check: check)
+            var shell = try shell(operation.keeps, cells, check: check)
+            shell.removeParts(within: limit, scale: scale)
+            return shell
         }
 
         private func isCovered(_ cell: Solid.Cell, by solid: Int) -> Bool {

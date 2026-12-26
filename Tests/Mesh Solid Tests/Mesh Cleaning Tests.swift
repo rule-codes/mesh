@@ -48,6 +48,55 @@
             }
         }
 
+        struct Painted: Hashable {
+            var place: Space
+            var paint: Int
+        }
+
+        static func painted(_ mesh: Mesh<Space>, _ paint: Int) -> Mesh<Painted> { mesh.map { Painted(place: $0, paint: paint) } }
+
+        static func combined(
+            _ one: Mesh<Painted>,
+            _ other: Mesh<Painted>,
+            by operation: Mesh<Space>.Operation
+        ) throws -> Mesh<Painted> {
+            try one.combined(with: other, by: same(operation), within: 2e-8, position: \.place) { blend in
+                Painted(place: blend.position, paint: blend.corners[0].paint)
+            }
+            .cleaned(within: 1e-8, position: \.place) { start, _, _, position in Painted(place: position, paint: start.paint) }
+            .welded
+            .joined(within: 1e-8, position: \.place) { corner, others, _ in others.allSatisfy { $0.paint == corner.paint } }
+        }
+
+        static func placed(
+            _ mesh: Mesh<Space>,
+            along axes: (x: Vector<3, Double>, y: Vector<3, Double>, z: Vector<3, Double>),
+            at place: Vector<3, Double>
+        ) -> Mesh<Space> {
+            mesh.map { corner in
+                func moved(_ x: Double, _ y: Double, _ z: Double, from start: Double) -> Double {
+                    start + x * corner.x + y * corner.y + z * corner.z
+                }
+                return Point(
+                    x: moved(axes.x.x, axes.y.x, axes.z.x, from: place.x),
+                    y: moved(axes.x.y, axes.y.y, axes.z.y, from: place.y),
+                    z: moved(axes.x.z, axes.y.z, axes.z.z, from: place.z)
+                )
+            }
+        }
+
+        static func star(_ outline: [(Double, Double)], depth: Double) -> Mesh<Space> {
+            let ends = [-depth / 2, depth / 2].map { z in outline.map { Space(x: $0.0, y: $0.1, z: z) } }
+            let middles = [Space(x: 0, y: 0, z: -depth / 2), Space(x: 0, y: 0, z: depth / 2)]
+            var faces: [Polygon<Space>] = []
+            for (corner, next) in zip(outline.indices, outline.indices.dropFirst() + [0]) {
+                faces.append(Polygon(ends[0][corner], ends[0][next], ends[1][next], ends[1][corner]))
+                faces.append(Polygon(middles[0], ends[0][next], ends[0][corner]))
+                faces.append(Polygon(middles[1], ends[1][corner], ends[1][next]))
+            }
+            return Mesh(faces).welded
+        }
+
         static func shaded(_ mesh: Mesh<Space>) -> Mesh<Shaded> {
             mesh.map { (place: $0, shade: 2 * $0.x - $0.y + $0.z, face: 0) }
         }
@@ -91,6 +140,76 @@
             }
             #expect(shape.faces.count <= 50)
             #expect(Self.isNear(try shape.volume(), 3.597_108_462_372_76))
+        }
+
+        @Test
+        func `a chain of steps on earlier results stays closed and small, with values of the caller's own`() throws {
+            let outline = [
+                (0.806, 0), (0.240, 0.174), (0.285, 0.879), (-0.105, 0.325), (-0.795, 0.578), (-0.438, 0), (-0.713, -0.518),
+                (-0.124, -0.381), (0.196, -0.604), (0.297, -0.216),
+            ]
+            let star = Self.placed(
+                Self.star(outline, depth: 0.509),
+                along: (Vector(x: 0.268, y: 0.159, z: 0.950), Vector(x: -0.454, y: 0.891, z: -0.021), Vector(x: -0.850, y: -0.426, z: 0.311)),
+                at: Vector(x: -0.161, y: -0.077, z: 0.230)
+            )
+            let boxes = Self.placed(
+                Self.box(-0.687, -0.202, -0.219, 0.574, 0.403, 0.438).appending(Self.box(0.113, -0.102, -0.219, 0.574, 0.403, 0.438)),
+                along: (Vector(x: -0.273, y: -0.101, z: 0.957), Vector(x: 0.854, y: 0.431, z: 0.290), Vector(x: -0.442, y: 0.897, z: -0.032)),
+                at: Vector(x: 0.323, y: -0.333, z: -0.047)
+            )
+            let cone = Self.placed(
+                .cone(radius: 0.603, height: 1.161, meridians: 11),
+                along: (Vector(x: -0.624, y: -0.688, z: -0.371), Vector(x: -0.758, y: 0.647, z: 0.076), Vector(x: 0.188, y: 0.329, z: -0.925)),
+                at: Vector(x: -0.326, y: -0.087, z: -0.152)
+            )
+            let ball = Self.ball(-0.184, 0.346, 0.337, radius: 0.631)
+            let steps: [(Mesh<Space>.Operation, Mesh<Space>?)] = [
+                (.difference, boxes), (.union, cone), (.intersection, nil), (.union, ball), (.difference, boxes), (.union, nil),
+                (.symmetricDifference, cone), (.union, star), (.difference, nil),
+            ]
+            var (before, shape) = (Self.painted(cone, 0), Self.painted(star, 1))
+            for (number, step) in steps.enumerated() {
+                let next = try Self.combined(shape, step.1.map { Self.painted($0, number + 2) } ?? before, by: step.0)
+                (before, shape) = (shape, next)
+                #expect(Self.isBalanced(shape.map(\.place).welded), "step \(number)")
+                #expect(shape.faces.count <= 300, "step \(number)")
+            }
+        }
+
+        @Test
+        func `a corner is taken out only where the caller says that it follows from its neighbours`() throws {
+            let (left, right) = (Self.cube(0, 0, 0), Self.cube(1, 0, 0))
+            let same = try Self.combined(Self.painted(left, 1), Self.painted(right, 1), by: .union)
+            #expect(same.faces.count == 6 && Set(same.faces.flatMap(\.vertices)).count == 8)
+            let two = try Self.combined(Self.painted(left, 1), Self.painted(right, 2), by: .union)
+            #expect(two.faces.count == 10 && Set(two.faces.flatMap(\.vertices).map { two.vertices[$0].place }).count == 12)
+        }
+
+        @Test
+        func `a part thinner than the tolerance is no part of a result`() throws {
+            let cube = Self.cube(0, 0, 0)
+            let slanted = cube.map { Point(x: $0.x, y: $0.y, z: $0.z == 1 ? 1 + 1.8e-8 * $0.x : $0.z) }
+            #expect(try !slanted.subtracting(cube).faces.isEmpty)
+            #expect(try slanted.combined(with: cube, by: .difference, within: 1e-8).faces.isEmpty)
+            #expect(try cube.combined(with: slanted, by: .union, within: 1e-8).volume() >= 1)
+        }
+
+        @Test
+        func `the two parts of a divided surface, cleaned as one, have equal corners along the cut`() throws {
+            for (one, other) in Seeded.pairs {
+                let parts = try Self.painted(one, 0).divided(by: Self.painted(other, 0), within: 2e-8, position: \.place) { $0.position }
+                let both = parts.inside.map { Painted(place: $0, paint: 1) }.appending(parts.outside.map { Painted(place: $0, paint: 2) })
+                let cleaned = try both.cleaned(within: 1e-8, position: \.place) { start, _, _, position in
+                    Painted(place: position, paint: start.paint)
+                }
+                let borders = [1, 2].map { paint in
+                    let faces = cleaned.faces.filter { cleaned.vertices[$0.vertices[0]].paint == paint }
+                    let part = Mesh(faces.map { $0.map { cleaned.vertices[$0].place } }).welded
+                    return Set(part.outline.map { Set([part.vertices[$0.start], part.vertices[$0.end]]) })
+                }
+                #expect(borders[0] == borders[1])
+            }
         }
 
         @Test

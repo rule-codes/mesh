@@ -780,26 +780,63 @@ extension Mesh {
     public func joined<Scalar: BinaryFloatingPoint>(
         within limit: Scalar
     ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
-        try reduced(within: limit).joined(within: limit) { $0 }
+        guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
+        let points = vertices.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) }
+        return try reduced(within: Double(limit), points: points, places: Array(vertices.indices)) { _, _, _ in true }
+            .joined(within: limit) { $0 }
     }
 
     @inlinable
-    internal func reduced<Scalar: BinaryFloatingPoint>(
-        within limit: Scalar
-    ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+    public func joined<Scalar: BinaryFloatingPoint>(
+        within limit: Scalar,
+        position: (Vertex) -> Point<3, Scalar>,
+        follows: (_ vertex: Vertex, _ corners: [Vertex], _ weights: [Scalar]) -> Bool
+    ) throws(Error) -> Self {
         guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
-        let points = vertices.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) }
+        var numbers: [SIMD3<Double>: Int] = [:]
+        var points: [SIMD3<Double>] = []
+        let places = vertices.map { vertex in
+            let place = position(vertex)
+            let point = SIMD3(Double(place.x), Double(place.y), Double(place.z))
+            let number = numbers[point] ?? points.count
+            if number == points.count {
+                numbers[point] = number
+                points.append(point)
+            }
+            return number
+        }
+        return try reduced(within: Double(limit), points: points, places: places) { corner, others, weights in
+            follows(
+                vertices[corner],
+                [vertices[others.x], vertices[others.y], vertices[others.z]],
+                [Scalar(weights.x), Scalar(weights.y), Scalar(weights.z)]
+            )
+        }
+        .joined(within: limit, position: position)
+    }
+
+    @inlinable
+    internal func reduced(
+        within limit: Double,
+        points: [SIMD3<Double>],
+        places: [Int],
+        follows: (_ corner: Int, _ others: SIMD3<Int>, _ weights: SIMD3<Double>) -> Bool
+    ) throws(Error) -> Self {
         guard points.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { throw .nonfinite }
-        var reduction = Reduction(points: points, limit: Double(limit))
+        var reduction = Reduction(points: points, limit: limit)
         var fans = [Int](repeating: 0, count: faces.count)
         for (number, face) in faces.enumerated() {
             let corners = face.vertices.map { Int(bitPattern: $0) }
             for (second, third) in zip(corners.dropFirst(), corners.dropFirst(2)) {
-                reduction.add(SIMD3(corners[0], second, third), face: number)
+                reduction.add(
+                    SIMD3(places[corners[0]], places[second], places[third]),
+                    corners: SIMD3(corners[0], second, third),
+                    face: number
+                )
                 fans[number] += 1
             }
         }
-        reduction.run()
+        reduction.run(follows: follows)
         for triangle in reduction.triangles where triangle.isAlive && !triangle.isChanged { fans[triangle.face] -= 1 }
         var result = faces.indices.filter { fans[$0] == 0 }.map { faces[$0] }
         for triangle in reduction.triangles where triangle.isAlive && fans[triangle.face] != 0 {

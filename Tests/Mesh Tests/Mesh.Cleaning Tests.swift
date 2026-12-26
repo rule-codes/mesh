@@ -27,6 +27,19 @@ extension `Mesh.Cleaning Tests` {
     }
 
     @Test
+    func `four corners almost on one line, thin whichever way they are divided, are cleaned`() throws {
+        let ring = [(-4e-9, -17e-9), (-18e-9, -11e-9), (-14e-9, -1e-9), (1 - 17e-9, 18e-9), (1 - 18e-9, -5e-9)]
+        let vertices = [0.0, 1].flatMap { z in ring.map { Space(x: $0.0, y: $0.1, z: z) } }
+        let faces = [[4, 3, 2, 1, 0], [5, 6, 7, 8, 9], [0, 1, 6, 5], [1, 2, 7, 6], [2, 3, 8, 7], [3, 4, 9, 8], [4, 0, 5, 9]].map { face in
+            let corners = face.map { Index<Space>(_unchecked: Ordinal(UInt($0))) }
+            return Polygon(corners[0], corners[1], corners[2], remaining: Array(corners.dropFirst(3)))
+        }
+        let cleaned = try Mesh(vertices: vertices, faces: faces).cleaned(within: 1e-8)
+        #expect(cleaned.faces.count < 16)
+        #expect(cleaned.welded.unpaired.isEmpty)
+    }
+
+    @Test
     func `a short edge is collapsed and the surface stays closed`() throws {
         let cleaned = try Self.tetrahedron(split: 1e-12, off: 1e-12).cleaned(within: 1e-8)
         #expect(cleaned.faces.count == 4 && cleaned.vertices.count == 4)

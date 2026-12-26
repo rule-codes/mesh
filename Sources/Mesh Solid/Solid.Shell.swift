@@ -125,6 +125,42 @@
             }
         }
 
+        mutating func removeParts(within limit: Double, scale: Int) {
+            guard limit > 0 else { return }
+            var roots = Array(pieces.indices)
+            func root(_ number: Int) -> Int {
+                var number = number
+                while roots[number] != number {
+                    roots[number] = roots[roots[number]]
+                    number = roots[number]
+                }
+                return number
+            }
+            var owners: [Int: Int] = [:]
+            for (number, piece) in pieces.enumerated() {
+                for corner in piece.corners {
+                    if let owner = owners[corner] { roots[root(number)] = root(owner) } else { owners[corner] = number }
+                }
+            }
+            let places = positions.mapValues { Solid.Site($0, scale: scale).near }
+            func place(_ number: Int, _ corner: Int) -> SIMD3<Double> { places[pieces[number].corners[corner]] ?? SIMD3() }
+            var sizes: [Int: (volume: Double, area: Double)] = [:]
+            for (number, piece) in pieces.enumerated() {
+                let part = root(number)
+                let origin = place(part, 0)
+                for corner in piece.corners.indices.dropFirst(2) {
+                    let (a, b, c) = (place(number, 0) - origin, place(number, corner - 1) - origin, place(number, corner) - origin)
+                    let (u, v) = (b - a, c - a)
+                    let normal = SIMD3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x)
+                    sizes[part, default: (0, 0)].volume += (a * normal).sum() / 6
+                    sizes[part, default: (0, 0)].area += (normal * normal).sum().squareRoot() / 2
+                }
+            }
+            let thin = Set(sizes.filter { 2 * abs($0.value.volume) <= limit * $0.value.area }.keys)
+            guard !thin.isEmpty else { return }
+            pieces = pieces.indices.filter { !thin.contains(root($0)) }.map { pieces[$0] }
+        }
+
         private func ordered(_ uses: [Use], around edge: Solid.Edge, _ sites: [Solid.Site]) -> [Use] {
             guard uses.count > 2 else { return uses }
             let (start, end) = (sites[edge.start], sites[edge.end])
