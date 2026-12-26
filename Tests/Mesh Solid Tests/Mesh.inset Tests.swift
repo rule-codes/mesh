@@ -168,6 +168,19 @@
             }
         }
 
+        @Test(arguments: [
+            (0, 0.05, 1.311_758_977_589_858), (0, 0.1, 0.953_507_170_988_007),
+            (17, 0.05, 1.414_728_188_742_525), (17, 0.1, 1.065_819_011_462_574),
+        ])
+        func `cuts that lie along each other and along an edge keep the volume of an inset`(
+            pair: Int,
+            distance: Double,
+            volume: Double
+        ) throws {
+            let (one, other) = Seeded.pairs[pair]
+            try Self.checked(one.union(other).inset(by: distance), volume: volume)
+        }
+
         @Test
         func `an inset of a surface that crosses itself stops when it is cancelled`() throws {
             let box = try Self.prism([(0, 0), (8, 0), (8, 1), (4, 1), (4, 4), (0, 4)], height: 4)
