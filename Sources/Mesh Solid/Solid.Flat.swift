@@ -61,7 +61,10 @@
             let reach = abs(along[u]) + abs(along[v]) + abs(across[u]) + abs(across[v])
             let bound = reach * 0x1p-50 + (abs(first) + abs(second)) * 0x1p-50 + 0x1p-98
             return Solid.direction(Double(up) * (first - second), within: Swift.min(bound, Solid.slack)) {
-                a.incidences.areCollinear(with: b.incidences, and: c.incidences, in: number) ? 0 : turning(a.point, b.point, c.point).sign
+                if a.incidences.areCollinear(with: b.incidences, and: c.incidences, in: number) { return 0 }
+                let turn = (b.fine - a.fine).cross(c.fine - a.fine).high[axis]
+                let bound = (reach + abs(first) + abs(second)) * 0x1p-96 + 0x1p-146
+                return Solid.direction(Double(up) * turn, within: bound) { turning(a.point, b.point, c.point).sign }
             }
         }
 
@@ -87,7 +90,7 @@
 
         func precedes(_ a: Solid.Site, _ b: Solid.Site) -> Bool {
             func step(_ axis: Int) -> Int {
-                Solid.direction(b.near[axis] - a.near[axis]) {
+                Solid.direction(b.near[axis] - a.near[axis], or: (b.fine - a.fine).high[axis], within: 0x1p-96) {
                     let (first, second) = (a.point, b.point)
                     guard first.w == second.w else { return (second[axis] * first.w - first[axis] * second.w).direction }
                     return first[axis] == second[axis] ? 0 : (second[axis] - first[axis]).direction
@@ -104,6 +107,15 @@
 
         static func direction(_ near: Double, within bound: Double = slack, _ exact: () -> Int) -> Int {
             near > bound ? 1 : near < -bound ? -1 : exact()
+        }
+
+        static func direction(
+            _ near: Double,
+            or fine: @autoclosure () -> Double,
+            within bound: Double,
+            _ exact: () -> Int
+        ) -> Int {
+            direction(near) { direction(fine(), within: bound, exact) }
         }
     }
 #endif

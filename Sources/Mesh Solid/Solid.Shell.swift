@@ -167,6 +167,8 @@
             let apexes = corners.map { sites[$0] }
             let axis = end.near - start.near
             let ways = apexes.map { $0.near - start.near }
+            func fine(_ place: Int) -> Solid.Twofold { apexes[place].fine - start.fine }
+            func size(_ way: SIMD3<Double>) -> Double { span(way) + 0x1p-50 }
             func dot(_ one: SIMD3<Double>, _ other: SIMD3<Double>) -> Double {
                 let product = one * other
                 return product.x + product.y + product.z
@@ -186,9 +188,13 @@
                     guard one != other,
                         !start.incidences.sharesPlane(with: end.incidences, apexes[one].incidences, apexes[other].incidences)
                     else { return 0 }
-                    return end.point.way(from: start.point)
-                        .dot(apexes[one].point.way(from: start.point).cross(apexes[other].point.way(from: start.point)))
-                        .direction
+                    let turn = (end.fine - start.fine).dot(fine(one).cross(fine(other))).high.x
+                    let (x, y, z) = (size(axis), size(a), size(b))
+                    return Solid.direction(turn, within: (x * y * z + (x * y + y * z + z * x) * 0x1p-5) * 0x1p-94) {
+                        end.point.way(from: start.point)
+                            .dot(apexes[one].point.way(from: start.point).cross(apexes[other].point.way(from: start.point)))
+                            .direction
+                    }
                 }
             }
             func ahead(_ one: Int, _ other: Int) -> Int {
@@ -197,12 +203,19 @@
                 let (x, y, z) = (span(axis), span(a), span(b))
                 let bound = (x * x * (y * z + y + z) + x * y * z) * 0x1p-46 + (x + y + z) * 0x1p-96
                 return Solid.direction(value, within: Swift.min(bound, Solid.wide)) {
-                    let along = end.point.way(from: start.point)
-                    let (a, b) = (apexes[one].point.way(from: start.point), apexes[other].point.way(from: start.point))
-                    return (along.dot(along) * a.dot(b) - along.dot(a) * along.dot(b)).direction
+                    let along = end.fine - start.fine
+                    let (a, b) = (fine(one), fine(other))
+                    let ahead = (along.dot(along) * a.dot(b) - along.dot(a) * along.dot(b)).high.x
+                    let (x, y, z) = (size(axis), size(ways[one]), size(ways[other]))
+                    return Solid.direction(ahead, within: x * (x * y * z + (x * y + y * z + z * x) * 0x1p-5) * 0x1p-94) {
+                        let along = end.point.way(from: start.point)
+                        let (a, b) = (apexes[one].point.way(from: start.point), apexes[other].point.way(from: start.point))
+                        return (along.dot(along) * a.dot(b) - along.dot(a) * along.dot(b)).direction
+                    }
                 }
             }
             let quarters = corners.indices.map { place in
+                guard place > 0 else { return 0 }
                 let turned = turn(0, place)
                 return turned > 0 ? 1 : turned < 0 ? 3 : ahead(0, place) > 0 ? 0 : 2
             }

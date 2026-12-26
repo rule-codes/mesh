@@ -1,24 +1,34 @@
 #if Solid
     extension Solid {
         struct Triangulation {
-            let sites: [Site]
-            let flat: Flat
-            var apex: [Edge: Int] = [:]
-            var neighbour: [Int: Int] = [:]
+            private let numbers: [Int]
+            private let sites: [Site]
+            private let flat: Flat
+            private var apex: Fans
+            private var neighbour: [Int?]
         }
     }
 
     extension Solid.Triangulation {
         init(_ corners: Set<Int>, edges: Set<Solid.Edge>, sites: [Solid.Site], flat: Solid.Flat) {
-            self.init(sites: sites, flat: flat)
-            sweep(corners.sorted { flat.precedes(sites[$0], sites[$1]) })
-            for edge in edges.sorted() where apex[edge] == nil && apex[edge.reversed] == nil { force(edge) }
+            let numbers = corners.sorted()
+            let places = Dictionary(uniqueKeysWithValues: numbers.enumerated().map { ($1, $0) })
+            self.numbers = numbers
+            self.sites = numbers.map { sites[$0] }
+            self.flat = flat
+            self.apex = Solid.Fans(corners: numbers.count)
+            self.neighbour = Array(repeating: nil, count: numbers.count)
+            let own = self.sites
+            sweep(numbers.indices.sorted { flat.precedes(own[$0], own[$1]) })
+            let inner = edges.compactMap { edge in
+                places[edge.start].flatMap { start in places[edge.end].map { Solid.Edge(start, $0) } }
+            }
+            for edge in inner.sorted() where apex[edge] == nil && apex[edge.reversed] == nil { force(edge) }
         }
 
         var triangles: [SIMD3<Int>] {
-            apex.filter { edge, top in edge.start < edge.end && edge.start < top }
-                .sorted { $0.key < $1.key }
-                .map { edge, top in SIMD3(edge.start, edge.end, top) }
+            apex.edges.filter { edge, top in edge.start < edge.end && edge.start < top }
+                .map { edge, top in SIMD3(numbers[edge.start], numbers[edge.end], numbers[top]) }
         }
 
         private func turn(_ a: Int, _ b: Int, _ c: Int) -> Int { flat.turn(sites[a], sites[b], sites[c]) }
@@ -30,12 +40,6 @@
             neighbour[a] = b
             neighbour[b] = c
             neighbour[c] = a
-        }
-
-        private mutating func remove(_ a: Int, _ b: Int, _ c: Int) {
-            apex[Solid.Edge(a, b)] = nil
-            apex[Solid.Edge(b, c)] = nil
-            apex[Solid.Edge(c, a)] = nil
         }
 
         private mutating func sweep(_ order: [Int]) {
@@ -101,7 +105,7 @@
         }
 
         private mutating func force(_ edge: Solid.Edge) {
-            var waiting = crossed(by: edge) ?? apex.keys.filter { $0.start < $0.end && crosses($0, edge) }.sorted()
+            var waiting = crossed(by: edge) ?? apex.edges.map(\.edge).filter { $0.start < $0.end && crosses($0, edge) }
             var position = 0
             while position < waiting.count {
                 let (a, b) = (waiting[position].start, waiting[position].end)
@@ -111,11 +115,11 @@
                     waiting.append(Solid.Edge(a, b))
                     continue
                 }
-                remove(a, b, c)
-                remove(b, a, d)
+                apex[Solid.Edge(a, b)] = nil
+                apex[Solid.Edge(b, a)] = nil
                 add(a, d, c)
                 add(d, b, c)
-                if crosses(Solid.Edge(c, d), edge) { waiting.append(Solid.Edge(c, d)) }
+                if turn(edge.start, edge.end, c) * turn(edge.start, edge.end, d) < 0 { waiting.append(Solid.Edge(c, d)) }
             }
         }
     }

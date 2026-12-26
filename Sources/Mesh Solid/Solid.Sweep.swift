@@ -92,7 +92,15 @@
             }
         }
 
-        func passes(_ point: SIMD3<Double>) -> Bool { faces.contains { $0.passes(point, within: distance) } }
+        var slack: Double { distance * 0x1p-36 }
+
+        func passes(_ point: SIMD3<Double>) -> Bool { faces.contains { $0.passes(point, within: distance, slack: slack) } }
+
+        func passesAll(within radius: Double, of middle: SIMD3<Double>) -> Bool {
+            let size = Swift.max(abs(middle.x), abs(middle.y), abs(middle.z))
+            let margin = radius * (1 + 0x1p-20) + distance * 0x1p-34 + size * 0x1p-44
+            return 2 * margin < distance && faces.contains { $0.passesAll(within: margin, of: middle, reach: distance) }
+        }
     }
 
     extension Solid.Sweep {

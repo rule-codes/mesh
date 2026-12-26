@@ -75,12 +75,16 @@
                 return height * height / size
             }
             return sides.reduce(.infinity) { least, side in
-                let along = side.1 - side.0
-                let length = (along * along).sum()
-                let part = length > 0 ? min(max(((point - side.0) * along).sum() / length, 0), 1) : 0
-                let step = point - side.0 - along * part
-                return min(least, (step * step).sum())
+                min(least, square(from: point, to: side))
             }
+        }
+
+        static func square(from point: SIMD3<Double>, to side: (start: SIMD3<Double>, end: SIMD3<Double>)) -> Double {
+            let along = side.end - side.start
+            let length = (along * along).sum()
+            let part = length > 0 ? min(max(((point - side.start) * along).sum() / length, 0), 1) : 0
+            let step = point - side.start - along * part
+            return (step * step).sum()
         }
     }
 #endif

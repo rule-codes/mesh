@@ -13,6 +13,7 @@
             private var planes: [Flat.Key: Int] = [:]
             private var meetings: [Meeting: Int] = [:]
             private var lines: [Solid.Edge: Int] = [:]
+            private var axes: [Solid.Edge: Solid.Whole] = [:]
             private var sheets: [Sheet] = []
             private var hierarchy = Bounding.Hierarchy<Double>([])
 
@@ -47,35 +48,55 @@
             return number
         }
 
-        private func shortest(_ point: Solid.Homogeneous, on known: Solid.Incidences) -> Solid.Homogeneous {
-            var found: [Solid.Flat] = []
+        private mutating func meeting(
+            _ start: Solid.Site,
+            _ end: Solid.Site,
+            on known: Solid.Incidences,
+            heights: () -> (start: Integer, end: Integer)
+        ) -> Solid.Homogeneous {
+            if start.point.w != .one || end.point.w != .one, let point = meeting(of: known) { return point }
+            return start.meeting(end, heights: heights())
+        }
+
+        private mutating func axis(_ first: Int, _ second: Int) -> Solid.Whole {
+            let pair = Solid.Edge(first, second)
+            if let axis = axes[pair] { return axis }
+            let axis = flats[first].normal.cross(flats[second].normal)
+            axes[pair] = axis
+            return axis
+        }
+
+        private mutating func meeting(of known: Solid.Incidences) -> Solid.Homogeneous? {
+            var found: [Int] = []
             var axis = Solid.Whole(.zero, .zero, .zero)
             var divisor = Integer.zero
-            for plane in known.planes {
-                let flat = flats[plane]
+            for flat in known.planes {
                 if found.count == 1 {
-                    axis = found[0].normal.cross(flat.normal)
+                    axis = self.axis(found[0], flat)
                     guard axis != Solid.Whole(.zero, .zero, .zero) else { continue }
                 } else if found.count == 2 {
-                    divisor = axis.dot(flat.normal)
+                    divisor = axis.dot(flats[flat].normal)
                     guard !divisor.isZero else { continue }
                 }
                 found.append(flat)
                 if found.count == 3 { break }
             }
-            guard found.count == 3, divisor.length < point.w.length else { return point }
-            let (one, two, three) = (found[0], found[1], found[2])
-            let (first, second) = (two.normal.cross(three.normal), three.normal.cross(one.normal))
+            guard found.count == 3 else { return nil }
+            let (one, two, three) = (flats[found[0]], flats[found[1]], flats[found[2]])
+            let (first, second) = (self.axis(found[1], found[2]), self.axis(found[0], found[2]))
             func part(_ first: Integer, _ second: Integer, _ third: Integer) -> Integer {
-                one.offset * first + two.offset * second + three.offset * third
+                var sum = Integer.Sum()
+                sum.add(one.offset, first)
+                sum.subtract(two.offset, second)
+                sum.add(three.offset, third)
+                return sum.value
             }
-            let shorter = Solid.Homogeneous(
+            return Solid.Homogeneous(
                 x: part(first.x, second.x, axis.x),
                 y: part(first.y, second.y, axis.y),
                 z: part(first.z, second.z, axis.z),
                 w: divisor
             ).halved
-            return shorter.w.length < point.w.length ? shorter : point
         }
 
         private func incidences(ofLine start: Int, _ end: Int) -> Solid.Incidences {
@@ -141,10 +162,11 @@
             let meeting = Meeting(edge: Solid.Edge(a, b).undirected, flat: flat)
             if let number = meetings[meeting] { return number }
             let (start, end) = (sites[meeting.edge.start], sites[meeting.edge.end])
-            let heights = (flats[flat].height(start), flats[flat].height(end))
             var known = incidences(ofLine: meeting.edge.start, meeting.edge.end)
             known.insert(Solid.Incidences.plane(flat))
-            let number = site(shortest(start.meeting(end, heights: heights), on: known), on: known)
+            let carrier = flats[flat]
+            let point = self.meeting(start, end, on: known) { (carrier.height(start), carrier.height(end)) }
+            let number = site(point, on: known)
             meetings[meeting] = number
             return number
         }
@@ -317,8 +339,7 @@
             if sides.0 * sides.1 < 0, sides.2 * sides.3 < 0 {
                 var known = incidences(ofLine: one.start, one.end)
                 known.formUnion(incidences(ofLine: other.start, other.end))
-                let meeting = a.meeting(b, heights: (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b)))
-                let point = site(shortest(meeting, on: known), on: known)
+                let point = site(meeting(a, b, on: known) { (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b)) }, on: known)
                 return ([point], [point])
             }
             var first: [Int] = []

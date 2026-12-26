@@ -31,10 +31,12 @@
             var work = try Self(mesh, surface, swept: sweep, reach: moved)
             let unit = Double(sign: .plus, exponent: work.scale - work.shift, significand: 1)
             let regions = Solid.Regions(try work.arrangement.cells(check), of: work.arrangement)
-            let (cells, doubt) = try regions.kept(check: check) { near in
+            let (cells, doubt) = try regions.kept(check: check, grain: sweep.slack / unit) { middle, radius in
+                distance > 0 && sweep.passesAll(within: radius * unit, of: middle * unit)
+            } isKept: { near in
                 let point = near * unit
-                let isWithin = enclosure.contains(Point(x: Scalar(point.x), y: Scalar(point.y), z: Scalar(point.z)))
-                return distance < 0 ? isWithin || sweep.passes(point) : isWithin && !sweep.passes(point)
+                if sweep.passes(point) { return distance < 0 }
+                return enclosure.contains(Point(x: Scalar(point.x), y: Scalar(point.y), z: Scalar(point.z)))
             }
             guard doubt < 0x1p-4 else { throw .crossesItself }
             return (work, try work.shell({ kept, _ in kept }, cells, check: check))
