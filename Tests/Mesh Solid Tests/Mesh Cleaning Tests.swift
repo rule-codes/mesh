@@ -187,6 +187,24 @@
         }
 
         @Test
+        func `a side with many corners almost on one line does not split its face up`() throws {
+            var chance = Chance(state: 9006)
+            let row = (0...40).map { Space(x: Double($0) / 40, y: chance(-1e-7...1e-7), z: 0) }
+            let bottom = row + [Point(x: 1, y: 1, z: 0), Point(x: 0, y: 1, z: 0)]
+            let top = bottom.map { Point(x: $0.x, y: $0.y, z: 1) }
+            let sides = bottom.indices.map { corner in
+                let next = (corner + 1) % bottom.count
+                return Polygon(bottom[corner], bottom[next], top[next], top[corner])
+            }
+            let ends = [Array(bottom[..<1] + bottom[1...].reversed()), top].map { Polygon($0[0], $0[1], $0[2], remaining: Array($0[3...])) }
+            let block = Mesh(sides + ends).welded
+            let result = try block.combined(with: Self.box(0.5, 0.5, 0.5, 1, 1, 1), by: .union, within: 2e-8)
+            #expect(result.faces.count < 250)
+            #expect(Self.isClosed(result))
+            #expect(abs(try result.volume() - 1.875) < 1e-6)
+        }
+
+        @Test
         func `a part thinner than the tolerance is no part of a result`() throws {
             let cube = Self.cube(0, 0, 0)
             let slanted = cube.map { Point(x: $0.x, y: $0.y, z: $0.z == 1 ? 1 + 1.8e-8 * $0.x : $0.z) }

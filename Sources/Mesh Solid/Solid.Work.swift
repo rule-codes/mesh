@@ -125,8 +125,7 @@
                     counted.sum += edge == edge.undirected ? 1 : -1
                     balance[edge.undirected] = counted
                 }
-                for (second, third) in zip(corners.dropFirst(), corners.dropFirst(2)) {
-                    let vertices = SIMD3(corners[0], second, third)
+                for vertices in Solid.triangles(of: corners, at: corners.map { arrangement.sites[sites[$0]].near }) {
                     let ring = Solid.mapped(vertices) { sites[$0] }
                     guard ring.x != ring.y, ring.y != ring.z, ring.z != ring.x else { continue }
                     guard arrangement.add(ring, solid: solid, on: keys[number]) else { continue }
@@ -284,7 +283,7 @@
             }
             guard volumes.0 || !hasArea(0), volumes.1 || !hasArea(1) else { throw .withoutVolume }
             var shell = try shell(operation.keeps, cells, check: check)
-            shell.removeParts(within: limit, scale: scale)
+            shell.removeParts(within: limit, sites: arrangement.sites)
             return shell
         }
 
