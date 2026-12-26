@@ -154,14 +154,5 @@
         static func direction(_ near: Double, within bound: Double = slack, _ exact: () -> Int) -> Int {
             near > bound ? 1 : near < -bound ? -1 : exact()
         }
-
-        static func direction(
-            _ near: Double,
-            or fine: @autoclosure () -> Double,
-            within bound: Double,
-            _ exact: () -> Int
-        ) -> Int {
-            direction(near) { direction(fine(), within: bound, exact) }
-        }
     }
 #endif

@@ -31,7 +31,9 @@
                 return sum.value
             }
             return Solid.Whole(
-                part(first.x, second.x, third.x), part(first.y, second.y, third.y), part(first.z, second.z, third.z)
+                part(first.x, second.x, third.x),
+                part(first.y, second.y, third.y),
+                part(first.z, second.z, third.z)
             )
         }
 

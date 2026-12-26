@@ -39,7 +39,7 @@
             return work.mesh(try work.combination(operation, cells, check: check))
         }
 
-        @_specialize(kind: partial, where Scalar == Double)
+        @_specialize(kind:partial,where Scalar == Double)
         public func combined<Scalar: BinaryFloatingPoint, Result>(
             with other: Self,
             by operation: Operation,

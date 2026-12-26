@@ -66,15 +66,16 @@
                 sites[number].incidences.formUnion(known)
                 return number
             }
-            let number: Int
             let segment = flat.map { Solid.Meeting.segment(start, end, $0) }
-            if (!start.isWhole || !end.isWhole), let (one, two, three) = planes(of: known, at: corner) {
-                number = add(Solid.Site.at(.planes(one, two, three), or: segment, scale: scale, incidences: known))
-            } else if let segment {
-                number = add(Solid.Site.at(segment, scale: scale, incidences: known))
-            } else {
-                number = add(Solid.Site(start.meeting(end, heights: heights()), scale: scale, incidences: known))
-            }
+            let site =
+                if !start.isWhole || !end.isWhole, let (one, two, three) = planes(of: known, at: corner) {
+                    Solid.Site.at(.planes(one, two, three), or: segment, scale: scale, incidences: known)
+                } else if let segment {
+                    Solid.Site.at(segment, scale: scale, incidences: known)
+                } else {
+                    Solid.Site(start.meeting(end, heights: heights()), scale: scale, incidences: known)
+                }
+            let number = add(site)
             if let corner { corners[corner] = number }
             return number
         }
@@ -99,11 +100,15 @@
             return openPlanes(among: carriers)
                 ?? planes(among: carriers) { near, one, other in
                     (near * near).sum() > 0x1p-40 || one.axis(with: other) != Solid.Whole(.zero, .zero, .zero)
-                } areFree: { _, axis, flat in !axis().dot(flat.normal).isZero }
+                } areFree: { _, axis, flat in
+                    !axis().dot(flat.normal).isZero
+                }
         }
 
         private func openPlanes(among carriers: [Solid.Flat]) -> (Solid.Flat, Solid.Flat, Solid.Flat)? {
-            planes(among: carriers) { near, _, _ in (near * near).sum() > 0x1p-20 } areFree: { near, _, flat in
+            planes(among: carriers) { near, _, _ in
+                (near * near).sum() > 0x1p-20
+            } areFree: { near, _, flat in
                 abs((near * flat.nearNormal).sum()) > 0x1p-10
             }
         }

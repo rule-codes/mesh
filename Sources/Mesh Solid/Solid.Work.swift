@@ -39,7 +39,7 @@
             )
         }
 
-        @_specialize(kind: partial, where Scalar == Double)
+        @_specialize(kind:partial,where Scalar == Double)
         init(
             _ meshes: [Mesh<Vertex>],
             at positions: [[Point<3, Scalar>]],
@@ -108,7 +108,7 @@
             }
         }
 
-        @_specialize(kind: partial, where Scalar == Double)
+        @_specialize(kind:partial,where Scalar == Double)
         private mutating func add(
             _ mesh: Mesh<Vertex>,
             at sites: [Int],
@@ -146,7 +146,7 @@
     extension Solid.Work {
         private static var isDouble: Bool { Scalar.significandBitCount == 52 && Scalar.exponentBitCount == 11 }
 
-        @_specialize(kind: partial, where Scalar == Double)
+        @_specialize(kind:partial,where Scalar == Double)
         func position(_ site: Solid.Site) -> Point<3, Scalar> {
             if !originals.isEmpty, let original = originals[Solid.Arrangement.Place(site: site)] { return original }
             func isNormal(_ value: Double) -> Bool { value == 0 || value.isNormal }
@@ -200,7 +200,7 @@
             mesh(shell, isCapped: isCapped, key: { _ in 0 }, vertex: { _, place, _ in place })
         }
 
-        @_specialize(kind: partial, where Scalar == Double)
+        @_specialize(kind:partial,where Scalar == Double)
         func mesh<Result>(
             _ shell: Solid.Shell,
             isCapped: Bool = true,
@@ -228,7 +228,7 @@
             }
         }
 
-        @_specialize(kind: partial, where Scalar == Double)
+        @_specialize(kind:partial,where Scalar == Double)
         private func mesh<Result>(
             _ shell: Solid.Shell,
             isCapped: Bool,
