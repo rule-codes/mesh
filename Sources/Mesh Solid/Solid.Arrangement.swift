@@ -11,10 +11,9 @@
             private(set) var facets: [Facet] = []
             private var numbers: [Place: Int] = [:]
             private var planes: [Flat.Key: Int] = [:]
-            private var meetings: [Meeting: Int] = [:]
+            private var meetings: [Crossing: Int] = [:]
             private var lines: [Solid.Edge: Int] = [:]
             private var corners: [SIMD3<Int>: Int] = [:]
-            private var axes: [Solid.Edge: Solid.Whole] = [:]
             private var sheets: [Sheet] = []
             private var hierarchy = Bounding.Hierarchy<Double>([])
 
@@ -24,7 +23,7 @@
 
     extension Solid.Arrangement {
 
-        private struct Meeting: Hashable {
+        private struct Crossing: Hashable {
             let edge: Solid.Edge
             let flat: Int
         }
@@ -41,11 +40,12 @@
             var points: [Int] = []
         }
 
-        mutating func site(_ point: Solid.Homogeneous, on incidences: Solid.Incidences = .init()) -> Int {
-            let site = Solid.Site(point, scale: scale, incidences: incidences)
-            let place = Place(near: site.near, point: point)
+        mutating func site(_ point: Solid.Homogeneous) -> Int { add(Solid.Site(point, scale: scale)) }
+
+        private mutating func add(_ site: Solid.Site) -> Int {
+            let place = Place(site: site)
             if let number = numbers[place] {
-                sites[number].incidences.formUnion(incidences)
+                sites[number].incidences.formUnion(site.incidences)
                 return number
             }
             let number = sites.count
@@ -59,23 +59,33 @@
             to end: Solid.Site,
             on known: Solid.Incidences,
             at corner: SIMD3<Int>?,
+            across flat: Solid.Flat?,
             heights: () -> (start: Integer, end: Integer)
         ) -> Int {
             if let corner, let number = corners[corner] {
                 sites[number].incidences.formUnion(known)
                 return number
             }
-            let number = site(meeting(start, end, on: known, heights: heights), on: known)
+            let number: Int
+            let segment = flat.map { Solid.Meeting.segment(start, end, $0) }
+            if (!start.isWhole || !end.isWhole), let (one, two, three) = planes(of: known) {
+                number = add(Solid.Site.at(.planes(one, two, three), or: segment, scale: scale, incidences: known))
+            } else if let segment {
+                number = add(Solid.Site.at(segment, scale: scale, incidences: known))
+            } else {
+                number = add(Solid.Site(start.meeting(end, heights: heights()), scale: scale, incidences: known))
+            }
             if let corner { corners[corner] = number }
             return number
         }
 
         private func corner(of known: Solid.Incidences) -> SIMD3<Int>? {
-            let planes = Array(known.planes.prefix(3))
-            guard planes.count == 3 else { return nil }
-            let normals = planes.map { flats[$0].nearNormal }
-            let volume = (Solid.Sweep.cross(normals[0], normals[1]) * normals[2]).sum()
-            return abs(volume) > 0x1p-30 ? SIMD3(planes[0], planes[1], planes[2]) : nil
+            openPlanes(among: known.planes.map { flats[$0] }).map { SIMD3($0.number, $1.number, $2.number) }
+        }
+
+        private func corner(of line: Solid.Incidences, at flat: Int) -> SIMD3<Int>? {
+            guard let number = line.line, let carrier = line.planes.first(where: { $0 != flat }) else { return nil }
+            return SIMD3(carrier, flat, -1 - number)
         }
 
         private func corner(of line: Solid.Incidences, _ other: Solid.Incidences, on flat: Solid.Flat) -> SIMD3<Int>? {
@@ -83,55 +93,41 @@
             return SIMD3(flat.number, plane, -1 - line)
         }
 
-        private mutating func meeting(
-            _ start: Solid.Site,
-            _ end: Solid.Site,
-            on known: Solid.Incidences,
-            heights: () -> (start: Integer, end: Integer)
-        ) -> Solid.Homogeneous {
-            if start.point.w != .one || end.point.w != .one, let point = meeting(of: known) { return point }
-            return start.meeting(end, heights: heights())
+        private func planes(of known: Solid.Incidences) -> (Solid.Flat, Solid.Flat, Solid.Flat)? {
+            let carriers = known.planes.map { flats[$0] }
+            return openPlanes(among: carriers)
+                ?? planes(among: carriers) { near, one, other in
+                    (near * near).sum() > 0x1p-40 || one.axis(with: other) != Solid.Whole(.zero, .zero, .zero)
+                } areFree: { _, axis, flat in !axis().dot(flat.normal).isZero }
         }
 
-        private mutating func axis(_ first: Int, _ second: Int) -> Solid.Whole {
-            let pair = Solid.Edge(first, second)
-            if let axis = axes[pair] { return axis }
-            let axis = flats[first].normal.cross(flats[second].normal)
-            axes[pair] = axis
-            return axis
+        private func openPlanes(among carriers: [Solid.Flat]) -> (Solid.Flat, Solid.Flat, Solid.Flat)? {
+            planes(among: carriers) { near, _, _ in (near * near).sum() > 0x1p-20 } areFree: { near, _, flat in
+                abs((near * flat.nearNormal).sum()) > 0x1p-10
+            }
         }
 
-        private mutating func meeting(of known: Solid.Incidences) -> Solid.Homogeneous? {
-            var found: [Int] = []
-            var axis = Solid.Whole(.zero, .zero, .zero)
-            var divisor = Integer.zero
-            for flat in known.planes {
-                if found.count == 1 {
-                    axis = self.axis(found[0], flat)
-                    guard axis != Solid.Whole(.zero, .zero, .zero) else { continue }
-                } else if found.count == 2 {
-                    divisor = axis.dot(flats[flat].normal)
-                    guard !divisor.isZero else { continue }
+        private func planes(
+            among carriers: [Solid.Flat],
+            areApart: (SIMD3<Double>, Solid.Flat, Solid.Flat) -> Bool,
+            areFree: (SIMD3<Double>, () -> Solid.Whole, Solid.Flat) -> Bool
+        ) -> (Solid.Flat, Solid.Flat, Solid.Flat)? {
+            guard carriers.count > 2 else { return nil }
+            let first = carriers[0]
+            var second: (flat: Solid.Flat, near: SIMD3<Double>)?
+            for flat in carriers.dropFirst() {
+                if let second {
+                    if areFree(second.near, { first.axis(with: second.flat) }, flat) { return (first, second.flat, flat) }
+                } else {
+                    let near = Solid.Sweep.cross(first.nearNormal, flat.nearNormal)
+                    if areApart(near, first, flat) { second = (flat, near) }
                 }
-                found.append(flat)
-                if found.count == 3 { break }
             }
-            guard found.count == 3 else { return nil }
-            let (one, two, three) = (flats[found[0]], flats[found[1]], flats[found[2]])
-            let (first, second) = (self.axis(found[1], found[2]), self.axis(found[0], found[2]))
-            func part(_ first: Integer, _ second: Integer, _ third: Integer) -> Integer {
-                var sum = Integer.Sum()
-                sum.add(one.offset, first)
-                sum.subtract(two.offset, second)
-                sum.add(three.offset, third)
-                return sum.value
-            }
-            return Solid.Homogeneous(
-                x: part(first.x, second.x, axis.x),
-                y: part(first.y, second.y, axis.y),
-                z: part(first.z, second.z, axis.z),
-                w: divisor
-            ).halved
+            return nil
+        }
+
+        func holds(_ edge: Solid.Edge, _ site: Solid.Site) -> Bool {
+            lines[edge.undirected].map { site.incidences.contains(Solid.Incidences.line($0)) } ?? false
         }
 
         private func incidences(ofLine start: Int, _ end: Int) -> Solid.Incidences {
@@ -194,13 +190,17 @@
         }
 
         private mutating func meet(_ a: Int, _ b: Int, _ flat: Int) -> Int {
-            let meeting = Meeting(edge: Solid.Edge(a, b).undirected, flat: flat)
+            let meeting = Crossing(edge: Solid.Edge(a, b).undirected, flat: flat)
             if let number = meetings[meeting] { return number }
             let (start, end) = (sites[meeting.edge.start], sites[meeting.edge.end])
-            var known = incidences(ofLine: meeting.edge.start, meeting.edge.end)
+            let line = incidences(ofLine: meeting.edge.start, meeting.edge.end)
+            var known = line
             known.insert(Solid.Incidences.plane(flat))
             let carrier = flats[flat]
-            let number = site(from: start, to: end, on: known, at: corner(of: known)) { (carrier.height(start), carrier.height(end)) }
+            let corner = corner(of: known) ?? corner(of: line, at: flat)
+            let number = site(from: start, to: end, on: known, at: corner, across: carrier) {
+                (carrier.height(start), carrier.height(end))
+            }
             meetings[meeting] = number
             return number
         }
@@ -470,7 +470,10 @@
                 var known = first
                 known.formUnion(second)
                 let corner = corner(of: known) ?? corner(of: first, second, on: flat) ?? corner(of: second, first, on: flat)
-                let point = site(from: a, to: b, on: known, at: corner) { (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b)) }
+                let wall = second.planes.first { $0 != flat.number }.map { flats[$0] }
+                let point = site(from: a, to: b, on: known, at: corner, across: wall) {
+                    (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b))
+                }
                 return ([point], [point])
             }
             var first: [Int] = []

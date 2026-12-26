@@ -95,7 +95,7 @@
                 let place = levelling.moved[index] ?? Solid.Homogeneous(x: whole.x, y: whole.y, z: whole.z, w: .one)
                 let site = arrangement.site(place)
                 if levelling.moved[index] != nil {
-                    originals[Solid.Arrangement.Place(near: arrangement.sites[site].near, point: place)] = points[index]
+                    originals[Solid.Arrangement.Place(site: arrangement.sites[site])] = points[index]
                 }
                 return site
             }
@@ -142,11 +142,18 @@
     }
 
     extension Solid.Work {
-        func position(_ point: Solid.Homogeneous) -> Point<3, Scalar> {
-            if !originals.isEmpty {
-                let near = Solid.Site(point, scale: scale).near
-                if let original = originals[Solid.Arrangement.Place(near: near, point: point)] { return original }
+        private static var isDouble: Bool { Scalar.significandBitCount == 52 && Scalar.exponentBitCount == 11 }
+
+        func position(_ site: Solid.Site) -> Point<3, Scalar> {
+            if !originals.isEmpty, let original = originals[Solid.Arrangement.Place(site: site)] { return original }
+            func isNormal(_ value: Double) -> Bool { value == 0 || value.isNormal }
+            if Self.isDouble {
+                let place = site.near * Double(sign: .plus, exponent: scale - shift, significand: 1)
+                if isNormal(place.x), isNormal(place.y), isNormal(place.z) {
+                    return Point(x: Scalar(place.x), y: Scalar(place.y), z: Scalar(place.z))
+                }
             }
+            let point = site.point
             let divisor = point.w << shift
             return Point(
                 x: Rational.approximation(of: point.x, over: divisor, as: Scalar.self),
@@ -155,8 +162,7 @@
             )
         }
 
-        private func facet(at point: Solid.Homogeneous) -> Int {
-            let site = Solid.Site(point, scale: scale)
+        private func facet(at site: Solid.Site) -> Int {
             let found = sources.indices.first { number in
                 let facet = arrangement.facets[number]
                 let flat = arrangement.flats[facet.flat]
@@ -169,21 +175,48 @@
             return found
         }
 
-        private func weights(_ point: Solid.Homogeneous, on number: Int) -> [Scalar] {
+        private func weights(_ site: Solid.Site, on number: Int) -> [Scalar] {
             let facet = arrangement.facets[number]
-            let corners = [facet.corners.x, facet.corners.y, facet.corners.z].map { arrangement.sites[$0].point }
-            if let corner = corners.firstIndex(where: { $0.w == point.w && $0.isSamePoint(as: point) }) {
+            let corners = Solid.edges(facet.corners).map { arrangement.sites[$0.start] }
+            if let corner = corners.firstIndex(where: { $0.isSame(as: site) }) {
                 return corners.indices.map { $0 == corner ? 1 : 0 }
             }
+            if Self.isDouble, let near = nearWeights(site, corners, of: facet) { return near }
             let flat = arrangement.flats[facet.flat]
-            let whole = flat.wholeTurn(corners[0], corners[1], corners[2]) * point.w
-            let first = flat.wholeTurn(point, corners[1], corners[2]) * corners[0].w
-            let second = flat.wholeTurn(corners[0], point, corners[2]) * corners[1].w
+            let point = site.point
+            let points = corners.map(\.point)
+            let whole = flat.wholeTurn(points[0], points[1], points[2]) * point.w
+            let first = flat.wholeTurn(point, points[1], points[2]) * points[0].w
+            let second = flat.wholeTurn(points[0], point, points[2]) * points[1].w
             return [first, second, whole - first - second].map { share in
                 whole.isNegative
                     ? Rational.approximation(of: -share, over: -whole, as: Scalar.self)
                     : Rational.approximation(of: share, over: whole, as: Scalar.self)
             }
+        }
+
+        private func nearWeights(_ site: Solid.Site, _ corners: [Solid.Site], of facet: Solid.Facet) -> [Scalar]? {
+            let axis = arrangement.flats[facet.flat].axis
+            let (place, reach) = site.rough
+            let (a, b, c) = (corners[0].rough.place, corners[1].rough.place, corners[2].rough.place)
+            let (first, second, third) = (a - place, b - place, c - place)
+            let whole = (b - a).cross(c - a).lane(axis)
+            let size = abs(whole.high.x)
+            guard size > 0x1p-40 else { return nil }
+            let turns = Solid.Twofold(second.cross(third).lane(axis), third.cross(first).lane(axis), first.cross(second).lane(axis))
+            let shares = turns.over(whole)
+            let bound = (0x1p-90 + 0x1p5 * reach) / size
+            var weights: [Scalar] = []
+            weights.reserveCapacity(3)
+            for corner in 0..<3 {
+                if arrangement.holds(Solid.Edge(facet.corners[(corner + 1) % 3], facet.corners[(corner + 2) % 3]), site) {
+                    weights.append(0)
+                } else {
+                    guard let share = shares.lane(corner).rounded(within: bound) else { return nil }
+                    weights.append(Scalar(share.x))
+                }
+            }
+            return weights
         }
 
         func mesh(_ shell: Solid.Shell, isCapped: Bool = true) -> Mesh<Point<3, Scalar>> {
@@ -199,16 +232,16 @@
                 guard piece.cover < sources.count else { return -1 }
                 let source = sources[piece.cover]
                 return 4 * source.face + (source.surface == .second ? 2 : 0) + (piece.isReversed ? 1 : 0)
-            } vertex: { point, place, piece in
+            } vertex: { site, place, piece in
                 let isCap = piece.cover >= sources.count
-                let number = isCap ? facet(at: point) : piece.cover
+                let number = isCap ? facet(at: site) : piece.cover
                 let source = sources[number]
                 let vertices = meshes[source.surface == .second ? 1 : 0].vertices
                 return vertex(
                     Mesh<Vertex>.Blend(
                         position: place,
                         corners: [vertices[source.vertices.x], vertices[source.vertices.y], vertices[source.vertices.z]],
-                        weights: weights(point, on: number),
+                        weights: weights(site, on: number),
                         surface: isCap ? .cap : source.surface,
                         face: isCap ? nil : Index(_unchecked: Ordinal(UInt(source.face))),
                         isReversed: piece.isReversed
@@ -221,7 +254,7 @@
             _ shell: Solid.Shell,
             isCapped: Bool,
             key: (Solid.Shell.Piece) -> Int,
-            vertex: (Solid.Homogeneous, Point<3, Scalar>, Solid.Shell.Piece) -> Result
+            vertex: (Solid.Site, Point<3, Scalar>, Solid.Shell.Piece) -> Result
         ) -> Mesh<Result> {
             var numbers: [SIMD2<Int>: Int] = [:]
             var places: [Int: Point<3, Scalar>] = [:]
@@ -234,11 +267,11 @@
                     let name = SIMD2(corner, kind)
                     let number = numbers[name] ?? vertices.count
                     if number == vertices.count {
-                        guard let exact = shell.positions[corner] else { preconditionFailure("Each corner has a position") }
-                        let place = places[corner] ?? position(exact)
+                        guard let site = shell.positions[corner] else { preconditionFailure("Each corner has a position") }
+                        let place = places[corner] ?? position(site)
                         places[corner] = place
                         numbers[name] = number
-                        vertices.append(vertex(exact, place, piece))
+                        vertices.append(vertex(site, place, piece))
                     }
                     return Index(_unchecked: Ordinal(UInt(number)))
                 }

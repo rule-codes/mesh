@@ -4,7 +4,7 @@
     extension Solid {
         struct Shell {
             var pieces: [Piece] = []
-            private(set) var positions: [Int: Homogeneous] = [:]
+            private(set) var positions: [Int: Site] = [:]
         }
     }
 
@@ -34,7 +34,7 @@
                         isReversed: false
                     )
                     piece.corners = [piece.ring.x, piece.ring.y, piece.ring.z]
-                    for corner in piece.corners { positions[corner] = arrangement.sites[corner].point }
+                    for corner in piece.corners { positions[corner] = arrangement.sites[corner] }
                     pieces.append(piece)
                 }
             }
@@ -106,7 +106,7 @@
                 let edge = Solid.Edge(root(3 * one.piece + one.corner), root(3 * one.piece + (one.corner + 1) % 3)).undirected
                 guard !seen.insert(edge).inserted else { continue }
                 let (start, end) = (pieces[one.piece].ring[one.corner], pieces[one.piece].ring[(one.corner + 1) % 3])
-                positions[count] = sites[start].point.middle(sites[end].point)
+                positions[count] = sites[start].middle(sites[end])
                 middles[3 * one.piece + one.corner] = count
                 middles[3 * other.piece + other.corner] = count
                 count += 1
@@ -116,7 +116,7 @@
                 for corner in 0..<3 {
                     let place = 3 * number + corner
                     let vertex = root(place)
-                    positions[vertex] = sites[pieces[number].ring[corner]].point
+                    positions[vertex] = sites[pieces[number].ring[corner]]
                     corners.append(vertex)
                     if let middle = middles[place] { corners.append(middle) }
                 }

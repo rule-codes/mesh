@@ -25,6 +25,7 @@
             try combined(with: other, by: .intersection, isCancelled: isCancelled)
         }
 
+        @specialized(where Vertex == Point<3, Double>, Scalar == Double)
         public func combined<Scalar: BinaryFloatingPoint>(
             with other: Self,
             by operation: Operation,
@@ -38,6 +39,7 @@
             return work.mesh(try work.combination(operation, cells, check: check))
         }
 
+        @_specialize(kind: partial, where Scalar == Double)
         public func combined<Scalar: BinaryFloatingPoint, Result>(
             with other: Self,
             by operation: Operation,

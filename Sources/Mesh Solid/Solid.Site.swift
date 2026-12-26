@@ -4,14 +4,16 @@
 
     extension Solid {
         final class Site {
-            let point: Homogeneous
             let near: SIMD3<Double>
             private let scale: Int
+            private let meeting: (source: Meeting, place: Twofold, reach: Double)?
+            private var known: Homogeneous?
             var incidences: Solid.Incidences
             private(set) lazy var fine = Twofold(high: near, low: SIMD3(rest(0), rest(1), rest(2)))
 
             init(_ point: Homogeneous, scale: Int, incidences: Solid.Incidences = .init()) {
-                self.point = point
+                self.known = point
+                self.meeting = nil
                 self.scale = scale
                 self.incidences = incidences
                 let isWhole = point.w == .one
@@ -24,24 +26,71 @@
                 }
                 self.near = SIMD3(near(point.x), near(point.y), near(point.z))
             }
+
+            private init(
+                _ meeting: (source: Meeting, place: Twofold, reach: Double),
+                near: SIMD3<Double>,
+                scale: Int,
+                incidences: Solid.Incidences
+            ) {
+                self.near = near
+                self.scale = scale
+                self.meeting = meeting
+                self.incidences = incidences
+            }
         }
     }
 
     extension Solid.Site {
+        static func at(
+            _ meeting: Solid.Meeting,
+            or other: Solid.Meeting? = nil,
+            scale: Int,
+            incidences: Solid.Incidences
+        ) -> Solid.Site {
+            guard let (place, reach) = meeting.rough ?? other?.rough, let near = place.rounded(within: reach) else {
+                return Solid.Site(meeting.point, scale: scale, incidences: incidences)
+            }
+            return Solid.Site((meeting, place, reach), near: near, scale: scale, incidences: incidences)
+        }
+
+        var point: Solid.Homogeneous {
+            if let known { return known }
+            guard let meeting else { preconditionFailure("A site has a point or a source of it") }
+            let point = meeting.source.point
+            known = point
+            return point
+        }
+
+        var isWhole: Bool { known?.w == .one }
+
+        var rough: (place: Solid.Twofold, reach: Double) {
+            meeting.map { ($0.place, $0.reach) } ?? (fine, 0x1p-104)
+        }
+
         var exact: Solid.Triple { point.triple }
 
         private func rest(_ axis: Int) -> Double {
             let near = near[axis]
             guard near != 0 else { return 0 }
+            let point = point
+            let value = point[axis]
+            if point.w == .one, value.length - value.magnitude.zeros.trailing <= Double.significandBitCount + 1 { return 0 }
             let power = Int(near.exponent) - Double.significandBitCount
             let digits = Integer(Int(near.significand * 0x1p52)) * point.w
             let places = scale + power
             let whole = near < 0 ? -digits : digits
-            let rest = places < 0 ? (point[axis] << -places) - whole : point[axis] - (whole << places)
+            let rest = places < 0 ? (value << -places) - whole : value - (whole << places)
             guard !rest.isZero else { return 0 }
             let (significand, exponent) = Rational.approximation(of: rest, over: point.w, scaled: Double.self)
             return Double(sign: .plus, exponent: exponent - scale + Swift.min(places, 0), significand: significand)
         }
+
+        func isSame(as other: Solid.Site) -> Bool {
+            self === other || near == other.near && point.isSamePoint(as: other.point)
+        }
+
+        func middle(_ other: Solid.Site) -> Solid.Site { Solid.Site(point.middle(other.point), scale: scale) }
 
         func meeting(_ other: Solid.Site, heights: (start: Integer, end: Integer)) -> Solid.Homogeneous {
             let (one, two) = (point, other.point)

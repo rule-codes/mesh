@@ -27,6 +27,23 @@
             return Self(product, adding: rest + (lhs.high * rhs.low + lhs.low * rhs.high))
         }
 
+        func over(_ divisor: Self) -> Self {
+            let first = high / divisor.high
+            let rest = self - Self(high: first, low: .zero) * divisor
+            return Self(first, adding: rest.high / divisor.high)
+        }
+
+        func rounded(within reach: Double) -> SIMD3<Double>? {
+            let (least, most) = (high + (low - 2 * reach), high + (low + 2 * reach))
+            return least == most ? least : nil
+        }
+
+        func lane(_ axis: Int) -> Self { Self(high: SIMD3(repeating: high[axis]), low: SIMD3(repeating: low[axis])) }
+
+        init(_ x: Self, _ y: Self, _ z: Self) {
+            self.init(high: SIMD3(x.high.x, y.high.x, z.high.x), low: SIMD3(x.low.x, y.low.x, z.low.x))
+        }
+
         private var next: Self {
             Self(high: SIMD3(high.y, high.z, high.x), low: SIMD3(low.y, low.z, low.x))
         }
