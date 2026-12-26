@@ -47,6 +47,37 @@
             return number
         }
 
+        private func shortest(_ point: Solid.Homogeneous, on known: Solid.Incidences) -> Solid.Homogeneous {
+            var found: [Solid.Flat] = []
+            var axis = Solid.Whole(.zero, .zero, .zero)
+            var divisor = Integer.zero
+            for plane in known.planes {
+                let flat = flats[plane]
+                if found.count == 1 {
+                    axis = found[0].normal.cross(flat.normal)
+                    guard axis != Solid.Whole(.zero, .zero, .zero) else { continue }
+                } else if found.count == 2 {
+                    divisor = axis.dot(flat.normal)
+                    guard !divisor.isZero else { continue }
+                }
+                found.append(flat)
+                if found.count == 3 { break }
+            }
+            guard found.count == 3, divisor.length < point.w.length else { return point }
+            let (one, two, three) = (found[0], found[1], found[2])
+            let (first, second) = (two.normal.cross(three.normal), three.normal.cross(one.normal))
+            func part(_ first: Integer, _ second: Integer, _ third: Integer) -> Integer {
+                one.offset * first + two.offset * second + three.offset * third
+            }
+            let shorter = Solid.Homogeneous(
+                x: part(first.x, second.x, axis.x),
+                y: part(first.y, second.y, axis.y),
+                z: part(first.z, second.z, axis.z),
+                w: divisor
+            ).halved
+            return shorter.w.length < point.w.length ? shorter : point
+        }
+
         private func incidences(ofLine start: Int, _ end: Int) -> Solid.Incidences {
             sites[start].incidences.intersection(sites[end].incidences)
         }
@@ -113,7 +144,7 @@
             let heights = (flats[flat].height(start), flats[flat].height(end))
             var known = incidences(ofLine: meeting.edge.start, meeting.edge.end)
             known.insert(Solid.Incidences.plane(flat))
-            let number = site(start.meeting(end, heights: heights), on: known)
+            let number = site(shortest(start.meeting(end, heights: heights), on: known), on: known)
             meetings[meeting] = number
             return number
         }
@@ -286,7 +317,8 @@
             if sides.0 * sides.1 < 0, sides.2 * sides.3 < 0 {
                 var known = incidences(ofLine: one.start, one.end)
                 known.formUnion(incidences(ofLine: other.start, other.end))
-                let point = site(a.meeting(b, heights: (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b))), on: known)
+                let meeting = a.meeting(b, heights: (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b)))
+                let point = site(shortest(meeting, on: known), on: known)
                 return ([point], [point])
             }
             var first: [Int] = []
