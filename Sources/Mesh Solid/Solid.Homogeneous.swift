@@ -19,6 +19,8 @@
 
         subscript(axis: Int) -> Integer { axis == 0 ? x : axis == 1 ? y : z }
 
+        var whole: Solid.Whole { Solid.Whole(x, y, z) }
+
         var triple: Solid.Triple {
             func ratio(_ numerator: Integer) -> Rational {
                 do { return try Rational(numerator: numerator, denominator: w) } catch {
