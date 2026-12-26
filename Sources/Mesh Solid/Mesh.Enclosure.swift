@@ -5,7 +5,7 @@
     import Vector
 
     extension Mesh {
-        public struct Enclosure<Scalar: BinaryFloatingPoint & Sendable> {
+        public struct Enclosure<Scalar: BinaryFloatingPoint & Sendable>: Hashable {
             private let rings: [[Vector<3, Scalar>]]
             private let hierarchy: Bounding.Hierarchy<Scalar>
             private let reach: Scalar
