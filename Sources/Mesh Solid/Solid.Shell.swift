@@ -147,8 +147,10 @@
                 let (a, b, c) = (sites[piece.ring.x].near, sites[piece.ring.y].near, sites[piece.ring.z].near)
                 let (u, v) = (b - a, c - a)
                 let normal = SIMD3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x)
-                sizes[part, default: (0, 0)].volume += ((a - origin) * normal).sum() / 6
-                sizes[part, default: (0, 0)].area += (normal * normal).sum().squareRoot() / 2
+                var size = sizes[part] ?? (volume: 0, area: 0)
+                size.volume += ((a - origin) * normal).sum() / 6
+                size.area += (normal * normal).sum().squareRoot() / 2
+                sizes[part] = size
             }
             let thin = Set(sizes.filter { 2 * abs($0.value.volume) <= limit * $0.value.area }.keys)
             guard !thin.isEmpty else { return }

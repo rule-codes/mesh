@@ -136,10 +136,6 @@
             return weights
         }
 
-        private func incidences(ofLine start: Int, _ end: Int) -> Solid.Incidences {
-            sites[start].incidences.intersection(sites[end].incidences)
-        }
-
         @discardableResult
         mutating func add(_ corners: SIMD3<Int>, solid: Int, on known: Solid.Flat? = nil) -> Bool {
             let (a, b, c) = (sites[corners.x], sites[corners.y], sites[corners.z])

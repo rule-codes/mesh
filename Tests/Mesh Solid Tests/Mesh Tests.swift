@@ -435,4 +435,34 @@
             #expect(result.vertices == expected.vertices)
         }
     }
+
+    extension `Mesh Tests` {
+        static func scaled(_ mesh: Mesh<Space>, by factor: Double) -> Mesh<Space> {
+            mesh.map { Space(x: $0.x * factor, y: $0.y * factor, z: $0.z * factor) }
+        }
+
+        @Test(arguments: [0x1p300, 0x1p-300] as [Double])
+        func `solids far from one in size are joined as solids of size one are`(factor: Double) throws {
+            let (one, other) = (Self.box(0, 0, 0, 2, 2, 2), Self.box(1, 1, 1, 2, 2, 2))
+            let expected = Self.scaled(try one.union(other), by: factor)
+            let union = try Self.scaled(one, by: factor).union(Self.scaled(other, by: factor))
+            #expect(Set(union.vertices) == Set(expected.vertices))
+            #expect(union.faces.count == expected.faces.count)
+        }
+
+        @Test
+        func `boxes that share an edge of an odd number of steps keep a corner between two numbers`() throws {
+            let height = 3 * 0x1p-52
+            let union = try Self.box(0, 0, 1, 1, 1, height).union(Self.box(1, 1, 1, 1, 1, height))
+            #expect(union.isWatertight)
+            #expect(union.vertices.allSatisfy { $0.z >= 1 && $0.z <= 1 + height })
+        }
+
+        @Test
+        func `a wedge thinner than the tolerance on average is no part of a result`() throws {
+            let wedge = try Self.prism([(0, 0), (1, 0), (0, 0.015)], height: 1)
+            let apart = try Self.cube(3, 0, 0).combined(with: wedge, by: .union, within: 0.01)
+            #expect(Self.isNear(try apart.volume(), 1))
+        }
+    }
 #endif

@@ -121,3 +121,16 @@ extension `Mesh.Cleaning Tests` {
         #expect(joined.faces.map { $0.vertices.count } == [5, 5])
     }
 }
+
+extension `Mesh.Cleaning Tests` {
+    @Test
+    func `level faces beside an edge of three faces are joined, and that edge stays`() throws {
+        let places: [Space] = [
+            Point(x: 0, y: 0, z: 0), Point(x: 1, y: 0, z: 0), Point(x: 1, y: 1, z: 0), Point(x: 0, y: 1, z: 0),
+            Point(x: 0.5, y: 0, z: 1), Point(x: 0.5, y: -1, z: 1),
+        ]
+        let joined = try Self.mesh(places, [[0, 1, 2], [0, 2, 3], [1, 0, 4], [0, 1, 5]]).joined(within: 1e-8)
+        #expect(joined.faces.count == 3)
+        #expect(joined.faces.contains { $0.vertices.count == 4 })
+    }
+}

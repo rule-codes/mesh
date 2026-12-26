@@ -131,13 +131,8 @@ extension Mesh {
                 }
             }
             let first = start ?? 0
-            let turned = Array(corners[first...] + corners[..<first])
-            return Polygon(
-                Self.index(turned[0]),
-                Self.index(turned[1]),
-                Self.index(turned[2]),
-                remaining: turned.dropFirst(3).map(Self.index)
-            )
+            let turned = (corners[first...] + corners[..<first]).map(Self.index)
+            return Polygon(turned[0], turned[1], turned[2], remaining: Array(turned.dropFirst(3)))
         }
         return Self(validated: kept, faces: polygons)
     }

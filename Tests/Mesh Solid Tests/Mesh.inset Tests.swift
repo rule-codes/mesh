@@ -257,4 +257,15 @@
             #expect(throws: Mesh<Space>.Error.withoutExtent) { try box.inset(by: .infinity) }
         }
     }
+
+    extension `Mesh Tests` {
+        @Test
+        func `an inset of two parts whose boxes overlap insets each of them`() throws {
+            let corner = try Self.prism([(0, 0), (6, 0), (6, 1), (1, 1), (1, 6), (0, 6)], height: 2)
+            let inner = Self.box(2, 2, 0, 3, 3, 2)
+            let both = corner.appending(inner)
+            let inset = try both.inset(by: 0.25)
+            #expect(Self.isNear(try inset.volume(), (5.5 * 0.5 + 0.5 * 5.0) * 1.5 + 2.5 * 2.5 * 1.5))
+        }
+    }
 #endif

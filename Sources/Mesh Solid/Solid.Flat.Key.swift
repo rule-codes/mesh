@@ -43,10 +43,6 @@
             self.init(normal: isDown ? Solid.Whole(-normal.x, -normal.y, -normal.z) : normal, offset: isDown ? -offset : offset)
         }
 
-        func holds(_ point: Solid.Homogeneous) -> Bool {
-            normal.dot(point.whole) == offset * point.w
-        }
-
         func isSame(as other: Self) -> Bool {
             normal.cross(other.normal) == Solid.Whole(.zero, .zero, .zero)
                 && [normal.x, normal.y, normal.z].elementsEqual([other.normal.x, other.normal.y, other.normal.z]) { one, two in

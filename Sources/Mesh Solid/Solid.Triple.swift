@@ -11,8 +11,6 @@
     }
 
     extension Solid.Triple {
-        subscript(axis: Int) -> Rational { axis == 0 ? x : axis == 1 ? y : z }
-
         static func + (lhs: Self, rhs: Self) -> Self { Self(x: lhs.x + rhs.x, y: lhs.y + rhs.y, z: lhs.z + rhs.z) }
         static func - (lhs: Self, rhs: Self) -> Self { Self(x: lhs.x - rhs.x, y: lhs.y - rhs.y, z: lhs.z - rhs.z) }
         static func * (lhs: Self, rhs: Rational) -> Self { Self(x: lhs.x * rhs, y: lhs.y * rhs, z: lhs.z * rhs) }
