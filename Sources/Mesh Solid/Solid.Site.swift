@@ -87,7 +87,13 @@
         }
 
         func isSame(as other: Solid.Site) -> Bool {
-            self === other || near == other.near && point.isSamePoint(as: other.point)
+            self === other || near == other.near && !isApart(from: other) && point.isSamePoint(as: other.point)
+        }
+
+        private func isApart(from other: Solid.Site) -> Bool {
+            let ((here, blur), (there, haze)) = (rough, other.rough)
+            let way = (here - there).high
+            return pointwiseMax(way, -way).max() > blur + haze + 0x1p-100
         }
 
         func middle(_ other: Solid.Site) -> Solid.Site { Solid.Site(point.middle(other.point), scale: scale) }

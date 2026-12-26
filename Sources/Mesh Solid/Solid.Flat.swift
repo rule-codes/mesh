@@ -85,6 +85,7 @@
         }
 
         func turn(_ a: Solid.Site, _ b: Solid.Site, _ c: Solid.Site) -> Int {
+            if c === a || c === b { return 0 }
             let along = b.near - a.near
             let across = c.near - a.near
             let (first, second) = (along[u] * across[v], along[v] * across[u])
@@ -92,9 +93,12 @@
             let bound = reach * 0x1p-50 + (abs(first) + abs(second)) * 0x1p-50 + 0x1p-98
             return Solid.direction(Double(up) * (first - second), within: Swift.min(bound, Solid.slack)) {
                 if a.incidences.areCollinear(with: b.incidences, and: c.incidences, in: number) { return 0 }
-                let turn = (b.fine - a.fine).cross(c.fine - a.fine).high[axis]
-                let bound = (reach + abs(first) + abs(second)) * 0x1p-96 + 0x1p-146
-                return Solid.direction(Double(up) * turn, within: bound) { turning(a.point, b.point, c.point).sign }
+                let ((start, one), (end, two), (top, three)) = (a.rough, b.rough, c.rough)
+                let turn = (end - start).cross(top - start).high[axis]
+                let blur = (one + two + three) * (reach + 0x1p-40)
+                return Solid.direction(Double(up) * turn, within: (reach + abs(first) + abs(second)) * 0x1p-96 + 0x1p-146 + 4 * blur) {
+                    turning(a.point, b.point, c.point).sign
+                }
             }
         }
 
@@ -131,7 +135,11 @@
         }
 
         private func step(_ axis: Int, from a: Solid.Site, to b: Solid.Site) -> Int {
-            Solid.direction(b.near[axis] - a.near[axis], or: (b.fine - a.fine).high[axis], within: 0x1p-96) {
+            Solid.direction(b.near[axis] - a.near[axis]) {
+                let ((start, one), (end, two)) = (a.rough, b.rough)
+                let way = (end - start).high[axis]
+                let bound = 0x1p-96 + 2 * (one + two)
+                if abs(way) > bound { return way > 0 ? 1 : -1 }
                 let (first, second) = (a.point, b.point)
                 guard first.w == second.w else { return (second[axis] * first.w - first[axis] * second.w).direction }
                 return first[axis] == second[axis] ? 0 : (second[axis] - first[axis]).direction
