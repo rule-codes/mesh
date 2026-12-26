@@ -264,14 +264,21 @@
                 $0.insert($1.end)
             }
             let triangles = Solid.Triangulation(corners, edges: edges, sites: sites, flat: flat).triangles
+            var insides: [Solid.Edge: Bool] = [:]
+            func isInside(_ corner: Int, _ facet: Int) -> Bool {
+                let pair = Solid.Edge(corner, facet)
+                if let known = insides[pair] { return known }
+                let isInside = Solid.edges(facets[facet].ring).allSatisfy { edge in
+                    flat.turn(sites[edge.start], sites[edge.end], sites[corner]) >= 0
+                }
+                insides[pair] = isInside
+                return isInside
+            }
             return triangles.compactMap { ring in
                 let area = box(around: ring)
                 var cell = Solid.Cell(ring: ring, flat: number)
                 for facet in sheet.facets where boxes[facet].overlaps(area) {
-                    let covers = Solid.edges(facets[facet].ring).allSatisfy { edge in
-                        (0..<3).allSatisfy { flat.turn(sites[edge.start], sites[edge.end], sites[ring[$0]]) >= 0 }
-                    }
-                    guard covers else { continue }
+                    guard isInside(ring.x, facet), isInside(ring.y, facet), isInside(ring.z, facet) else { continue }
                     cell.covers.append(facet)
                     cell.change[facets[facet].solid] += facets[facet].isUp ? 1 : -1
                 }

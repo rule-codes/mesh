@@ -48,23 +48,30 @@
             let top = order[first]
             let isLeft = turn(line[0], line[1], top) > 0
             for (a, b) in zip(line, line.dropFirst()) { if isLeft { add(a, b, top) } else { add(b, a, top) } }
-            var hull = (isLeft ? line : line.reversed()) + [top]
+            var hull = Array(repeating: 0, count: order.count) + (isLeft ? line : line.reversed()) + [top]
+            var low = order.count
             for next in order[(first + 1)...] {
-                let isSeen = hull.indices.map { turn(hull[$0], hull[($0 + 1) % hull.count], next) < 0 }
-                var start = 0
-                while !isSeen[start] || isSeen[(start + hull.count - 1) % hull.count] { start += 1 }
-                var position = start
-                while isSeen[position] {
-                    let end = (position + 1) % hull.count
-                    add(hull[end], hull[position], next)
-                    position = end
+                func isSeen(_ position: Int) -> Bool {
+                    turn(hull[position], position + 1 < hull.count ? hull[position + 1] : hull[low], next) < 0
                 }
-                var rest: [Int] = []
-                while position != start {
-                    rest.append(hull[position])
-                    position = (position + 1) % hull.count
+                let last = hull.endIndex - 1
+                var start = last
+                while start > low, isSeen(start - 1) { start -= 1 }
+                for position in start..<last { add(hull[position + 1], hull[position], next) }
+                var end = last
+                while isSeen(end) {
+                    let after = end < last ? end + 1 : low
+                    add(hull[after], hull[end], next)
+                    end = after
                 }
-                hull = rest + [hull[start], next]
+                if end < last {
+                    low = end
+                } else {
+                    low -= 1
+                    hull[low] = hull[last]
+                }
+                hull.removeSubrange((start + 1)...)
+                hull.append(next)
             }
         }
 
