@@ -1,4 +1,4 @@
-extension Mesh.Cleaning {
+extension Mesh<SIMD3<Double>>.Cleaning {
     struct Fold {
         let start: Int
         let end: Int
@@ -9,9 +9,8 @@ extension Mesh.Cleaning {
     }
 }
 
-extension Mesh.Cleaning {
-    @usableFromInline
-    mutating func unfold() throws(Mesh.Error) {
+extension Mesh<SIMD3<Double>>.Cleaning {
+    mutating func unfolds() -> Bool {
         for _ in 0..<8 {
             var solid: [Bool]?
             var isChanged = false
@@ -27,9 +26,10 @@ extension Mesh.Cleaning {
                 }
                 number += 1
             }
-            guard isChanged else { return }
-            try run()
+            guard isChanged else { return true }
+            guard runs() else { return false }
         }
+        return true
     }
 
     private func fold(at number: Int) -> (other: Int, fold: Fold)? {
@@ -38,9 +38,9 @@ extension Mesh.Cleaning {
         let facing = normal(triangle.places)
         for side in 0..<3 {
             let (start, end) = (triangle.places[side], triangle.places[(side + 1) % 3])
-            for other in uses[SIMD2(end, start), default: []] {
+            for other in around[end] {
                 let across = triangles[other].places
-                guard (facing * normal(across)).sum() < 0, let first = (0..<3).first(where: { across[$0] == end }) else { continue }
+                guard let first = triangles[other].side(from: end, to: start), (facing * normal(across)).sum() < 0 else { continue }
                 if let fold = fold(from: start, to: end, apex: triangle.places[(side + 2) % 3], tip: across[(first + 2) % 3]) {
                     return (other, fold)
                 }
@@ -80,9 +80,9 @@ extension Mesh.Cleaning {
     }
 
     private mutating func corner(at place: Int, on source: Triangle) -> Int {
-        if let own = (0..<3).first(where: { source.places[$0] == place }) { return source.corners[own] }
+        if let own = source.side(at: place) { return source.corners[own] }
         for number in around[place] where triangles[number].face == source.face {
-            if let known = (0..<3).first(where: { triangles[number].places[$0] == place }) { return triangles[number].corners[known] }
+            if let known = triangles[number].side(at: place) { return triangles[number].corners[known] }
         }
         let whole = normal(source.places)
         func share(_ places: SIMD3<Int>) -> Double { (normal(places) * whole).sum() / (whole * whole).sum() }
@@ -117,8 +117,11 @@ extension Mesh.Cleaning {
             sizes[part] += SIMD2(((points[triangle.places.x] - points[part]) * way).sum() / 6, Self.length(way) / 2)
         }
         var isSolid = sizes.map { 2 * abs($0.x) > limit * $0.y }
-        for (edge, numbers) in uses where numbers.count != uses[SIMD2(edge.y, edge.x), default: []].count {
-            isSolid[root(edge.x)] = false
+        for triangle in triangles where triangle.isAlive {
+            for side in 0..<3 {
+                let (start, end) = (triangle.places[side], triangle.places[(side + 1) % 3])
+                if uses(from: start, to: end).count != uses(from: end, to: start).count { isSolid[root(start)] = false }
+            }
         }
         return points.indices.map { isSolid[root($0)] }
     }

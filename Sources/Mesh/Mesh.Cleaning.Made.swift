@@ -1,4 +1,4 @@
-extension Mesh.Cleaning {
+extension Mesh<SIMD3<Double>>.Cleaning {
 
     @usableFromInline
     struct Made {
