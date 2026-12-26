@@ -24,7 +24,12 @@
             var parts = [normal.x, normal.y, normal.z, offset]
             var common = Integer.zero
             for part in parts where common != .one { common = Integer.gcd(common, part) }
-            if common != .one { parts = parts.map { Solid.exact($0, over: common) } }
+            let twos = common.magnitude.zeros.trailing
+            if common.length == twos + 1 {
+                if twos > 0 { parts = parts.map { $0 >> twos } }
+            } else if common != .one {
+                parts = parts.map { Solid.exact($0, over: common) }
+            }
             if let first = parts.dropLast().first(where: { !$0.isZero }), first.isNegative { parts = parts.map { -$0 } }
             self.init(normal: Solid.Whole(parts[0], parts[1], parts[2]), offset: parts[3])
         }

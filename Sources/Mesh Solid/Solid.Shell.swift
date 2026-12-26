@@ -4,7 +4,7 @@
     extension Solid {
         struct Shell {
             var pieces: [Piece] = []
-            private(set) var positions: [Int: Site] = [:]
+            private(set) var positions: [Site?] = []
         }
     }
 
@@ -24,6 +24,7 @@
         ) {
             let facets = arrangement.facets
             pieces.reserveCapacity(2 * cells.count)
+            positions = Array(repeating: nil, count: arrangement.sites.count)
             for cell in cells where isKept(cell) {
                 for isUp in [true, false] {
                     let side = cell.covers.filter { facets[$0].isUp == isUp && solids.contains(facets[$0].solid) }
@@ -71,17 +72,14 @@
             _ sites: [Solid.Site],
             _ check: () throws(Failure) -> Void
         ) throws(Failure) {
-            var uses: [Solid.Edge: [Use]] = [:]
-            for (number, piece) in pieces.enumerated() {
-                for (corner, edge) in Solid.edges(piece.ring).enumerated() {
-                    uses[edge.undirected, default: []].append(Use(piece: number, corner: corner, isForward: edge.undirected == edge))
-                }
-            }
             var pairs: [(Use, Use)] = []
-            pairs.reserveCapacity(uses.count)
-            for edge in uses.keys.sorted() {
+            pairs.reserveCapacity(2 * pieces.count)
+            try Solid.Uses(of: pieces.lazy.map(\.ring)).forEach { edge, slots throws(Failure) in
                 try check()
-                let around = ordered(uses[edge] ?? [], around: edge, sites)
+                let uses = slots.map { _, slot in
+                    Use(piece: slot / 3, corner: slot % 3, isForward: pieces[slot / 3].ring[slot % 3] == edge.start)
+                }
+                let around = uses.count > 2 ? ordered(uses, around: edge, sites) : uses
                 for (place, use) in around.enumerated() where use.isForward {
                     pairs.append((use, around[(place + around.count - 1) % around.count]))
                 }
@@ -99,17 +97,17 @@
                 roots[root(3 * one.piece + one.corner)] = root(3 * other.piece + (other.corner + 1) % 3)
                 roots[root(3 * one.piece + (one.corner + 1) % 3)] = root(3 * other.piece + other.corner)
             }
+            positions = Array(repeating: nil, count: roots.count)
             var middles: [Int: Int] = [:]
             var seen: Set<Solid.Edge> = []
-            var count = roots.count
+            seen.reserveCapacity(pairs.count)
             for (one, other) in pairs {
                 let edge = Solid.Edge(root(3 * one.piece + one.corner), root(3 * one.piece + (one.corner + 1) % 3)).undirected
                 guard !seen.insert(edge).inserted else { continue }
                 let (start, end) = (pieces[one.piece].ring[one.corner], pieces[one.piece].ring[(one.corner + 1) % 3])
-                positions[count] = sites[start].middle(sites[end])
-                middles[3 * one.piece + one.corner] = count
-                middles[3 * other.piece + other.corner] = count
-                count += 1
+                middles[3 * one.piece + one.corner] = positions.count
+                middles[3 * other.piece + other.corner] = positions.count
+                positions.append(sites[start].middle(sites[end]))
             }
             for number in pieces.indices {
                 var corners: [Int] = []

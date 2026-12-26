@@ -39,6 +39,7 @@
             )
         }
 
+        @_specialize(kind: partial, where Scalar == Double)
         init(
             _ meshes: [Mesh<Vertex>],
             at positions: [[Point<3, Scalar>]],
@@ -107,6 +108,7 @@
             }
         }
 
+        @_specialize(kind: partial, where Scalar == Double)
         private mutating func add(
             _ mesh: Mesh<Vertex>,
             at sites: [Int],
@@ -144,6 +146,7 @@
     extension Solid.Work {
         private static var isDouble: Bool { Scalar.significandBitCount == 52 && Scalar.exponentBitCount == 11 }
 
+        @_specialize(kind: partial, where Scalar == Double)
         func position(_ site: Solid.Site) -> Point<3, Scalar> {
             if !originals.isEmpty, let original = originals[Solid.Arrangement.Place(site: site)] { return original }
             func isNormal(_ value: Double) -> Bool { value == 0 || value.isNormal }
@@ -176,15 +179,13 @@
         }
 
         private func weights(_ site: Solid.Site, on number: Int) -> [Scalar] {
-            let facet = arrangement.facets[number]
-            let corners = Solid.edges(facet.corners).map { arrangement.sites[$0.start] }
-            if let corner = corners.firstIndex(where: { $0.isSame(as: site) }) {
-                return corners.indices.map { $0 == corner ? 1 : 0 }
+            if Self.isDouble, let near = arrangement.weights(site, on: number) {
+                return [Scalar(near.x), Scalar(near.y), Scalar(near.z)]
             }
-            if Self.isDouble, let near = nearWeights(site, corners, of: facet) { return near }
+            let facet = arrangement.facets[number]
+            let points = Solid.edges(facet.corners).map { arrangement.sites[$0.start].point }
             let flat = arrangement.flats[facet.flat]
             let point = site.point
-            let points = corners.map(\.point)
             let whole = flat.wholeTurn(points[0], points[1], points[2]) * point.w
             let first = flat.wholeTurn(point, points[1], points[2]) * points[0].w
             let second = flat.wholeTurn(points[0], point, points[2]) * points[1].w
@@ -195,34 +196,11 @@
             }
         }
 
-        private func nearWeights(_ site: Solid.Site, _ corners: [Solid.Site], of facet: Solid.Facet) -> [Scalar]? {
-            let axis = arrangement.flats[facet.flat].axis
-            let (place, reach) = site.rough
-            let (a, b, c) = (corners[0].rough.place, corners[1].rough.place, corners[2].rough.place)
-            let (first, second, third) = (a - place, b - place, c - place)
-            let whole = (b - a).cross(c - a).lane(axis)
-            let size = abs(whole.high.x)
-            guard size > 0x1p-40 else { return nil }
-            let turns = Solid.Twofold(second.cross(third).lane(axis), third.cross(first).lane(axis), first.cross(second).lane(axis))
-            let shares = turns.over(whole)
-            let bound = (0x1p-90 + 0x1p5 * reach) / size
-            var weights: [Scalar] = []
-            weights.reserveCapacity(3)
-            for corner in 0..<3 {
-                if arrangement.holds(Solid.Edge(facet.corners[(corner + 1) % 3], facet.corners[(corner + 2) % 3]), site) {
-                    weights.append(0)
-                } else {
-                    guard let share = shares.lane(corner).rounded(within: bound) else { return nil }
-                    weights.append(Scalar(share.x))
-                }
-            }
-            return weights
-        }
-
         func mesh(_ shell: Solid.Shell, isCapped: Bool = true) -> Mesh<Point<3, Scalar>> {
             mesh(shell, isCapped: isCapped, key: { _ in 0 }, vertex: { _, place, _ in place })
         }
 
+        @_specialize(kind: partial, where Scalar == Double)
         func mesh<Result>(
             _ shell: Solid.Shell,
             isCapped: Bool = true,
@@ -250,6 +228,7 @@
             }
         }
 
+        @_specialize(kind: partial, where Scalar == Double)
         private func mesh<Result>(
             _ shell: Solid.Shell,
             isCapped: Bool,
@@ -257,7 +236,7 @@
             vertex: (Solid.Site, Point<3, Scalar>, Solid.Shell.Piece) -> Result
         ) -> Mesh<Result> {
             var numbers: [SIMD2<Int>: Int] = [:]
-            var places: [Int: Point<3, Scalar>] = [:]
+            var places = [Point<3, Scalar>?](repeating: nil, count: shell.positions.count)
             var vertices: [Result] = []
             var faces: [Polygon<Index<Result>>] = []
             faces.reserveCapacity(shell.pieces.count)
