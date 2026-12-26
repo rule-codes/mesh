@@ -21,12 +21,9 @@
 
     extension Solid.Flat {
         private enum Origin {
-            case key
             case corners(Solid.Site, Solid.Site, Solid.Site)
             case slope(SIMD3<Double>, Solid.Site)
         }
-
-        convenience init(_ key: Key, scale: Int) { self.init(Fine(key, scale: scale), origin: .key, known: key) }
 
         convenience init(facing way: SIMD3<Double>, through site: Solid.Site, scale: Int) {
             let origin = Origin.slope(way, site)
@@ -46,8 +43,6 @@
 
         private static func key(_ origin: Origin) -> Key {
             switch origin {
-            case .key: preconditionFailure("A plane made from its numbers knows them")
-
             case .corners(let a, let b, let c):
                 guard let key = Key.through(a.point, b.point, c.point)?.key else {
                     preconditionFailure("The corners of a plane are not on one line")
@@ -74,7 +69,6 @@
         func holds(_ site: Solid.Site) -> Bool {
             if site.lies(on: self) { return true }
             switch origin {
-            case .key: break
             case .corners(let a, let b, let c): if site === a || site === b || site === c { return true }
             case .slope(_, let through): if site === through { return true }
             }

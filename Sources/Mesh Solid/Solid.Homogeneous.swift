@@ -83,13 +83,4 @@
             )
         }
     }
-
-    extension Solid {
-
-        static func exact(_ value: Integer, over divisor: Integer) -> Integer {
-            do { return try value.quotientAndRemainder(dividingBy: divisor).quotient } catch {
-                preconditionFailure("A common divisor is not zero")
-            }
-        }
-    }
 #endif
