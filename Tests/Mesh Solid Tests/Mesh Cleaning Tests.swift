@@ -217,6 +217,33 @@
             }
         }
 
+        static func size(_ mesh: Mesh<Space>) -> Double {
+            mesh.areas().reduce(0) { $0 + $1.dot($1).squareRoot() }
+        }
+
+        @Test(arguments: [0, 0.3, 0.5])
+        func `a film that hangs on a solid is cleaned away, and the values of the corners stay right`(slope: Double) throws {
+            let film = Self.ball(0, 0, 0, radius: 0.5).map { corner in
+                Point(x: 1 + corner.x, y: 0.5 + corner.y, z: 0.5 + slope * corner.x + 1e-10 * corner.z)
+            }
+            let result = try Self.shaded(Self.cube(0, 0, 0)).combined(with: Self.shaded(film), by: .union, position: \.place, vertex: Self.blend)
+            #expect(Self.size(result.map(\.place)) > 6.5)
+            let cleaned = try result.cleaned(within: 1e-8, position: \.place) { start, end, share, position in
+                (place: position, shade: start.shade + (end.shade - start.shade) * share, face: start.face)
+            }
+            let solid = cleaned.map(\.place)
+            #expect(solid.welded.isWatertight)
+            #expect(abs(Self.size(solid) - 6) < 1e-6)
+            #expect(abs(try solid.welded.volume() - 1) < 1e-6)
+            #expect(cleaned.vertices.allSatisfy { abs($0.shade - 2 * $0.place.x + $0.place.y - $0.place.z) < 1e-6 })
+        }
+
+        @Test
+        func `an area with two sides is no film and stays`() throws {
+            let area = try Self.square(0, 0, 2).combined(with: Self.square(1, 1, 2), by: .union)
+            #expect(Self.covers(try area.cleaned(within: 1e-8), 7, 7))
+        }
+
         @Test
         func `a part thinner than the tolerance is no part of a result`() throws {
             let cube = Self.cube(0, 0, 0)

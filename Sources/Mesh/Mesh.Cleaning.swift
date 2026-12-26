@@ -36,7 +36,7 @@ extension Mesh.Cleaning {
         pending.append(number)
     }
 
-    private mutating func remove(_ number: Int) {
+    mutating func remove(_ number: Int) {
         triangles[number].isAlive = false
         let places = triangles[number].places
         for corner in 0..<3 {
@@ -45,27 +45,31 @@ extension Mesh.Cleaning {
         }
     }
 
-    private mutating func make(_ start: Int, _ end: Int, share: Double, at place: Int) -> Int {
+    mutating func make(_ start: Int, _ end: Int, share: Double, at place: Int) -> Int {
         made.append(Made(start: start, end: end, share: share, place: place))
         defer { count += 1 }
         return count
     }
 
-    private func distance(_ first: Int, _ second: Int) -> Double {
+    func distance(_ first: Int, _ second: Int) -> Double {
         let along = points[second] - points[first]
         return (along * along).sum().squareRoot()
     }
 
     private func height(_ places: SIMD3<Int>, above side: Int) -> Double {
-        let start = points[places[side]]
-        let along = points[places[(side + 1) % 3]] - start
-        let out = points[places[(side + 2) % 3]] - start
-        let normal = SIMD3(
+        let along = points[places[(side + 1) % 3]] - points[places[side]]
+        let normal = normal(SIMD3(places[side], places[(side + 1) % 3], places[(side + 2) % 3]))
+        return ((normal * normal).sum() / (along * along).sum()).squareRoot()
+    }
+
+    func normal(_ places: SIMD3<Int>) -> SIMD3<Double> {
+        let start = points[places.x]
+        let (along, out) = (points[places.y] - start, points[places.z] - start)
+        return SIMD3(
             along.y * out.z - along.z * out.y,
             along.z * out.x - along.x * out.z,
             along.x * out.y - along.y * out.x
         )
-        return ((normal * normal).sum() / (along * along).sum()).squareRoot()
     }
 
     @usableFromInline

@@ -1023,6 +1023,7 @@ extension Mesh {
         }
         let first = cleaning.triangles.count
         try cleaning.run()
+        try cleaning.unfold()
         var values = vertices
         values.reserveCapacity(vertices.count + cleaning.made.count)
         for made in cleaning.made {
