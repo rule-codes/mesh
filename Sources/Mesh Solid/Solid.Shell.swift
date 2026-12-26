@@ -162,9 +162,13 @@
         }
 
         private func ordered(_ uses: [Use], around edge: Solid.Edge, _ sites: [Solid.Site]) -> [Use] {
-            guard uses.count > 2 else { return uses }
+            Self.turned(uses.map { pieces[$0.piece].ring[($0.corner + 2) % 3] }, around: edge, sites).map { uses[$0] }
+        }
+
+        static func turned(_ corners: [Int], around edge: Solid.Edge, _ sites: [Solid.Site]) -> [Int] {
+            guard corners.count > 2 else { return Array(corners.indices) }
             let (start, end) = (sites[edge.start], sites[edge.end])
-            let apexes = uses.map { sites[pieces[$0.piece].ring[($0.corner + 2) % 3]] }
+            let apexes = corners.map { sites[$0] }
             let axis = end.near - start.near
             let ways = apexes.map { $0.near - start.near }
             func dot(_ one: SIMD3<Double>, _ other: SIMD3<Double>) -> Double {
@@ -190,12 +194,11 @@
                     return (along.dot(along) * a.dot(b) - along.dot(a) * along.dot(b)).direction
                 }
             }
-            let quarters = uses.indices.map { place in
+            let quarters = corners.indices.map { place in
                 let turned = turn(0, place)
                 return turned > 0 ? 1 : turned < 0 ? 3 : ahead(0, place) > 0 ? 0 : 2
             }
-            return uses.indices.sorted { quarters[$0] != quarters[$1] ? quarters[$0] < quarters[$1] : turn($0, $1) > 0 }
-                .map { uses[$0] }
+            return corners.indices.sorted { quarters[$0] != quarters[$1] ? quarters[$0] < quarters[$1] : turn($0, $1) > 0 }
         }
     }
 #endif

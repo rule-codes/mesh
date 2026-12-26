@@ -114,4 +114,28 @@
             )
         }
     }
+
+    extension Mesh {
+        public func inset<Scalar: BinaryFloatingPoint & Sendable>(
+            by distance: Scalar,
+            isCancelled: () -> Bool = { false }
+        ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
+            do throws(Error) {
+                return try offset(by: -distance, isCancelled: isCancelled)
+            } catch .crossesItself {
+                let (work, shell) = try Solid.Work<Vertex, Scalar>.inset(self, by: distance, position: { $0 }, isCancelled: isCancelled)
+                return work.mesh(shell)
+            }
+        }
+
+        public func inset<Scalar: BinaryFloatingPoint & Sendable, Result>(
+            by distance: Scalar,
+            position: (Vertex) -> Point<3, Scalar>,
+            vertex: (Blend<Scalar>) -> Result,
+            isCancelled: () -> Bool = { false }
+        ) throws(Error) -> Mesh<Result> {
+            let (work, shell) = try Solid.Work<Vertex, Scalar>.inset(self, by: distance, position: position, isCancelled: isCancelled)
+            return work.mesh(shell, blending: vertex)
+        }
+    }
 #endif

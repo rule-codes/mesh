@@ -66,51 +66,6 @@ extension Mesh {
         let made = try Self(validated: vertices, faces: faces).solid()
         self = forward ? made : made.reversed
     }
-
-    @inlinable
-    public func offset<Scalar: BinaryFloatingPoint>(
-        by distance: Scalar,
-        isCancelled: () -> Bool = { false }
-    ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
-        guard distance.isFinite else { throw .withoutExtent }
-        guard isWatertight else { throw .notWatertight }
-        guard disagreeing.isEmpty else { throw .windingsDisagree }
-        let normals = areas().map(Self.unit)
-        var around = [[Vector<3, Scalar>]](repeating: [], count: vertices.count)
-        for (face, normal) in zip(faces, normals) where normal != Vector(repeating: 0) {
-            for corner in face.vertices { around[Int(bitPattern: corner)].append(normal) }
-        }
-        let moved = Self(
-            validated: zip(vertices, around).map { vertex, planes in
-                Point(coordinates: vertex.coordinates + Self.shift(planes).scaled(by: distance))
-            },
-            faces: faces
-        )
-        for face in faces {
-            for edge in face.edges {
-                let before = vertices[edge.end].coordinates - vertices[edge.start].coordinates
-                let after = moved.vertices[edge.end].coordinates - moved.vertices[edge.start].coordinates
-                guard before == Vector(repeating: 0) || before.dot(after) > 0 else { throw .crossesItself }
-            }
-        }
-        let places = moved.vertices.map(\.coordinates)
-        let mended = Self(
-            validated: moved.vertices,
-            faces: faces.map { face in
-                guard let ring = Contact<Scalar>.recut(face.vertices.map { Int(bitPattern: $0) }, places) else {
-                    return face
-                }
-                return Polygon(
-                    Self.index(ring[0]),
-                    Self.index(ring[1]),
-                    Self.index(ring[2]),
-                    remaining: ring.dropFirst(3).map(Self.index)
-                )
-            }
-        )
-        guard try !Contact(mended).exists(isCancelled: isCancelled) else { throw .crossesItself }
-        return mended
-    }
 }
 
 extension Mesh {

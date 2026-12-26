@@ -85,35 +85,7 @@ extension Mesh.Contact {
         }
         let (ring, order) = laid(face, points, normal)
         guard ears(ring, order) == nil else { return nil }
-        var next: [Int: Int] = [:]
-        for (here, there) in zip(order, order.dropFirst() + order.prefix(1))
-        where !(known.contains(SIMD2(face[there], face[here])) && known.contains(SIMD2(face[here], face[there]))) {
-            guard next.updateValue(there, forKey: face[here]) == nil else { return nil }
-        }
-        var loops: [[Int]] = []
-        loops.reserveCapacity(order.count - next.count)
-        for start in order {
-            var loop: [Int] = []
-            var here = face[start]
-            while let there = next.removeValue(forKey: here) {
-                loop.append(there)
-                here = face[there]
-            }
-            if loop.count > 2 { loops.append(loop) }
-        }
-        let areas = loops.map { loop in
-            zip(loop.dropFirst(), loop.dropFirst(2)).reduce(Scalar(0)) { sum, edge in
-                sum + Mesh.Fill<Scalar>.side(ring[loop[0]], ring[edge.0], ring[edge.1])
-            }
-        }
-        guard areas.count(where: { $0 > 0 }) == 1, let outer = areas.firstIndex(where: { $0 > 0 }) else { return nil }
-        loops.swapAt(0, outer)
-        do throws(Mesh.Error) {
-            let mended = try Mesh.Fill(points: ring, loops: loops).bridged()
-            return (order[0] == 0 ? mended : mended.reversed()).map { face[$0] }
-        } catch {
-            return nil
-        }
+        return outline(of: [face], points, normal) { _ in true }
     }
 
     @inlinable
@@ -184,5 +156,63 @@ extension Mesh.Contact {
         let (x, y, z) = (abs(normal.x), abs(normal.y), abs(normal.z))
         if x >= y && x >= z { return Point(x: point.y, y: point.z) }
         return y >= z ? Point(x: point.z, y: point.x) : Point(x: point.x, y: point.y)
+    }
+}
+
+extension Mesh.Contact {
+
+    @inlinable
+    static func outline(
+        of rings: [[Int]],
+        _ points: [Space],
+        _ normal: Space,
+        isCorner: (Int) -> Bool
+    ) -> [Int]? {
+        let sides = rings.flatMap { ring in zip(ring, ring.dropFirst() + ring.prefix(1)).map { SIMD2($0, $1) } }
+        let known = Set(sides)
+        var next: [Int: Int] = [:]
+        for side in sides where !known.contains(SIMD2(side.y, side.x)) {
+            guard next.updateValue(side.y, forKey: side.x) == nil else { return nil }
+        }
+        var loops: [[Int]] = []
+        for start in next.keys.sorted() {
+            var loop: [Int] = []
+            var here = start
+            while let there = next.removeValue(forKey: here) {
+                loop.append(there)
+                here = there
+            }
+            guard loop.count > 2 else { continue }
+            let corners = loop.filter(isCorner)
+            guard corners.count > 2 else { return nil }
+            loops.append(corners)
+        }
+        return loops.count == 1 ? loops[0] : bridged(loops, points, normal)
+    }
+
+    @inlinable
+    static func bridged(_ loops: [[Int]], _ points: [Space], _ normal: Space) -> [Int]? {
+        let corners = loops.flatMap { $0 }
+        let (ring, order) = laid(corners, points, normal)
+        let isTurned = order.first != 0
+        var first = 0
+        var places = loops.map { loop in
+            defer { first += loop.count }
+            let places = Array(first..<(first + loop.count))
+            return isTurned ? places.reversed() : places
+        }
+        let areas = places.map { loop in
+            zip(loop.dropFirst(), loop.dropFirst(2)).reduce(Scalar(0)) { sum, edge in
+                sum + Mesh.Fill<Scalar>.side(ring[loop[0]], ring[edge.0], ring[edge.1])
+            }
+        }
+        guard areas.count(where: { $0 > 0 }) == 1, let outer = areas.firstIndex(where: { $0 > 0 }) else { return nil }
+        places.swapAt(0, outer)
+        do throws(Mesh.Error) {
+            let bridged = try Mesh.Fill(points: ring, loops: places).bridged()
+            return (isTurned ? bridged.reversed() : bridged).map { corners[$0] }
+        } catch {
+            return nil
+        }
     }
 }

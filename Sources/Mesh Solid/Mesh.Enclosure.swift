@@ -30,7 +30,7 @@
             let origin = point.coordinates
             guard origin.x <= reach else { return 0 }
             let ray = Bounding.Box(lower: origin, upper: Vector([reach, origin.y, origin.z]))
-            return hierarchy.candidates(overlapping: ray).reduce(0) { $0 + Self.windings(of: rings[$1], around: origin) }
+            return hierarchy.candidates(overlapping: ray).reduce(0) { $0 + Mesh<Point<3, Scalar>>.windings(of: rings[$1], around: origin) }
         }
 
         public func contains(_ point: Point<3, Scalar>) -> Bool { windings(around: point) != 0 }
@@ -44,22 +44,6 @@
                 upper = Vector([Swift.max(upper.x, corner.x), Swift.max(upper.y, corner.y), Swift.max(upper.z, corner.z)])
             }
             return Bounding.Box(lower: lower, upper: upper)
-        }
-
-        private static func windings(of ring: [Vector<3, Scalar>], around origin: Vector<3, Scalar>) -> Int {
-            var turns = 0
-            var normal = Vector<3, Scalar>(repeating: 0)
-            for (start, end) in zip(ring, ring.dropFirst() + ring.prefix(1)) {
-                normal += (start - ring[0]).cross(end - ring[0])
-                let isRising = end.z > origin.z
-                guard (start.z > origin.z) != isRising else { continue }
-                let (low, high) = isRising ? (start, end) : (end, start)
-                let side = (high.y - low.y) * (origin.z - low.z) - (origin.y - low.y) * (high.z - low.z)
-                guard side > 0 else { continue }
-                turns += isRising ? 1 : -1
-            }
-            guard turns != 0, (ring[0] - origin).dot(normal) * normal.x > 0 else { return 0 }
-            return turns
         }
     }
 #endif

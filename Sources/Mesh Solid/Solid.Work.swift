@@ -30,12 +30,27 @@
             within limit: Scalar = 0,
             position: (Vertex) -> Point<3, Scalar>
         ) throws(Mesh<Vertex>.Error) {
+            try self.init(
+                meshes,
+                at: meshes.map { $0.vertices.map(position) },
+                room: room,
+                isFirstSurface: isFirstSurface,
+                within: limit
+            )
+        }
+
+        init(
+            _ meshes: [Mesh<Vertex>],
+            at positions: [[Point<3, Scalar>]],
+            room: Int = 0,
+            isFirstSurface: Bool = false,
+            within limit: Scalar
+        ) throws(Mesh<Vertex>.Error) {
             guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
             var numbers: [Point<3, Scalar>: Int] = [:]
             var points: [Point<3, Scalar>] = []
-            let places = meshes.map { mesh in
-                mesh.vertices.map { vertex in
-                    let point = position(vertex)
+            let places = positions.map { positions in
+                positions.map { point in
                     let number = numbers[point] ?? points.count
                     if number == points.count {
                         numbers[point] = number

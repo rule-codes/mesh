@@ -1,0 +1,165 @@
+#if Solid
+    import Mesh_Solid
+    import Point
+    import Testing
+    import Vector
+
+    extension `Mesh Tests` {
+        typealias Flat = Point<2, Double>
+
+        static func prism(_ outline: [(Double, Double)], height: Double) throws -> Mesh<Space> {
+            let corners = outline.map { Flat(x: $0.0, y: $0.1) }
+            let polygon = Polygon(corners[0], corners[1], corners[2], remaining: Array(corners.dropFirst(3)))
+            return try Mesh(raising: Mesh(filling: polygon), from: 0, to: height)
+        }
+
+        static func checked(_ solid: Mesh<Space>, volume: Double) throws {
+            #expect(solid.isWatertight)
+            #expect(solid.disagreeing.isEmpty)
+            #expect(abs(try solid.volume() - volume) < 1e-9 * Swift.max(volume, 1))
+        }
+
+        @Test
+        func `an inset past half the thickness of a solid leaves nothing, however many sides it passes`() throws {
+            for size in [(4.0, 4.0, 1.0), (4.0, 1.0, 1.0), (1.0, 1.0, 1.0)] {
+                let box = Self.box(0, 0, 0, size.0, size.1, size.2)
+                for solid in [box, box.triangulated, box.subdivided()] {
+                    for distance in [0.6, 1.1, 5] { #expect(try solid.inset(by: distance).faces.isEmpty) }
+                    try Self.checked(solid.inset(by: 0.25), volume: (size.0 - 0.5) * (size.1 - 0.5) * (size.2 - 0.5))
+                }
+            }
+        }
+
+        @Test(arguments: [0.3, 0.6, 0.9, 1.3])
+        func `the thin wall of a solid goes and its thick part stays`(distance: Double) throws {
+            let outline: [(Double, Double)] = [(0, 0), (8, 0), (8, 1), (4, 1), (4, 4), (0, 4)]
+            for solid in [try Self.prism(outline, height: 4), try Self.prism(outline, height: 4).triangulated] {
+                let (low, high) = (distance, 4 - distance)
+                let wall = Swift.max(0, 1 - 2 * distance) * 4
+                try Self.checked(solid.inset(by: distance), volume: ((high - low) * (high - low) + wall) * (high - low))
+            }
+        }
+
+        @Test
+        func `an inset leaves two parts where the solid between them is thin`() throws {
+            let solid = try Self.box(0, 0, 0, 3, 3, 3).union(Self.box(3, 1, 1, 2, 1, 1)).union(Self.box(5, 0, 0, 3, 3, 3))
+            try Self.checked(solid.inset(by: 0.6), volume: 2 * 1.8 * 1.8 * 1.8)
+        }
+
+        @Test
+        func `a cavity that grows past the wall leaves nothing, and one that grows less leaves the wall`() throws {
+            let solid = Self.box(0, 0, 0, 6, 6, 6).appending(Self.box(1, 1, 1, 2, 2, 2).reversed)
+            try Self.checked(solid.inset(by: 0.25), volume: 5.5 * 5.5 * 5.5 - 2.5 * 2.5 * 2.5)
+            try Self.checked(solid.inset(by: 0.75), volume: 4.5 * 4.5 * 4.5 - 3 * 3 * 3)
+            #expect(try solid.inset(by: 2.5).faces.isEmpty)
+        }
+
+        @Test
+        func `a ring whose wall is thinner than twice the inset leaves nothing`() throws {
+            let ring = try Self.box(0, 0, 0, 4, 4, 9).subtracting(Self.box(1, 1, -1, 2, 2, 11))
+            for solid in [ring, try ring.joined(within: 1e-12)] {
+                for distance in [0.6, 0.75, 1.5] { #expect(try solid.inset(by: distance).faces.isEmpty) }
+                try Self.checked(solid.inset(by: 0.25), volume: (3.5 * 3.5 - 2.5 * 2.5) * 8.5)
+            }
+        }
+
+        @Test
+        func `moving the faces outward closes the gap between them`() throws {
+            let clip = try Self.prism([(0, 0), (3, 0), (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3)], height: 1)
+            try Self.checked(clip.inset(by: -0.6), volume: 4.2 * 4.2 * 2.2)
+            try Self.checked(clip.inset(by: -0.25), volume: (3.5 * 3.5 - 0.5 * 2) * 1.5)
+        }
+
+        @Test
+        func `a solid turned in space, whole or in triangles, keeps the volume of its inset`() throws {
+            var chance = Chance(state: 9007)
+            let outline: [(Double, Double)] = [(0, 0), (8, 0), (8, 1), (4, 1), (4, 4), (0, 4)]
+            let solid = try Self.prism(outline, height: 4)
+            for _ in 0..<8 {
+                let turned = Seeded.placed(solid, &chance)
+                for solid in [turned, turned.triangulated] {
+                    try Self.checked(solid.inset(by: 0.6), volume: 2.8 * 2.8 * 2.8)
+                    try Self.checked(solid.inset(by: 0.3), volume: (3.4 * 3.4 + 0.4 * 4) * 3.4)
+                }
+            }
+        }
+
+        @Test
+        func `a cone whose sides are cut into small triangles keeps the shape of a cone`() throws {
+            let cone = Mesh<Space>.cone(radius: 0.5, height: 1, meridians: 8)
+            let whole = try cone.inset(by: 0.1)
+            let cut = try cone.triangulated.subdivided().inset(by: 0.1)
+            try Self.checked(cut, volume: whole.volume())
+            #expect(cut.faces.count == cone.triangulated.faces.count * 4 || cut.faces.count == cone.triangulated.faces.count * 3)
+            #expect(try cone.inset(by: 0.5).faces.isEmpty)
+        }
+
+        @Test
+        func `a point shorter than the inset goes, and the sides beside it meet`() throws {
+            let star: [(Double, Double)] = [(0, 0), (6, 0), (6, 2), (3.1, 2), (3, 3), (2.9, 2), (0, 2)]
+            let height = 4.0
+            for distance in [0.25, 0.5, 0.75] {
+                let result = try Self.prism(star, height: height).inset(by: distance)
+                let area = (6 - 2 * distance) * (2 - 2 * distance)
+                #expect(result.isWatertight)
+                #expect(try result.volume() <= area * (height - 2 * distance) + 1e-9)
+                #expect(try result.volume() > 0.9 * area * (height - 2 * distance))
+            }
+        }
+
+        @Test
+        func `the inset of a ball with a ball beside it keeps its distance from the surface`() throws {
+            let ball = Mesh<Space>.sphere(radius: 1, divisions: 1)
+            let pair = try ball.union(ball.map { Point(x: $0.x / 2 + 1.2, y: $0.y / 2, z: $0.z / 2) })
+            let result = try pair.inset(by: 0.3)
+            let within = try ball.inset(by: 0.3).volume()
+            #expect(result.isWatertight)
+            #expect(result.disagreeing.isEmpty)
+            #expect(abs(try result.volume() - within) < 0.05 * within)
+        }
+
+        @Test
+        func `the vertices of an inset know their face and their place on it`() throws {
+            let outline: [(Double, Double)] = [(0, 0), (8, 0), (8, 1), (4, 1), (4, 4), (0, 4)]
+            let solid = try Self.prism(outline, height: 4)
+            let named = Mesh(solid.faces.indices.map { number in solid.polygon(at: Index(_unchecked: Ordinal(UInt(number)))) })
+            let result = try named.inset(
+                by: 0.6,
+                position: { $0 },
+                vertex: { value in
+                    #expect(value.surface == .first)
+                    #expect(abs(value.weights.reduce(0, +) - 1) < 1e-12)
+                    return (value.position, value.face.map { Int(bitPattern: $0) } ?? -1)
+                }
+            )
+            #expect(!result.faces.isEmpty)
+            for face in result.faces {
+                let corners = face.vertices.map { result.vertices[$0] }
+                #expect(corners.allSatisfy { $0.1 == corners[0].1 })
+                let before = solid.polygon(at: Index(_unchecked: Ordinal(UInt(corners[0].1)))).vertices
+                let normal = (before[1].coordinates - before[0].coordinates).cross(before[2].coordinates - before[1].coordinates)
+                for corner in corners {
+                    #expect(abs(abs((corner.0.coordinates - before[0].coordinates).dot(normal) / normal.length) - 0.6) < 1e-9)
+                }
+            }
+        }
+
+        @Test
+        func `an inset of a surface that crosses itself stops when it is cancelled`() throws {
+            let box = try Self.prism([(0, 0), (8, 0), (8, 1), (4, 1), (4, 4), (0, 4)], height: 4)
+            var asked = 0
+            #expect(throws: Mesh<Space>.Error.cancelled) {
+                try box.inset(
+                    by: 0.6,
+                    position: { $0 },
+                    vertex: { $0.position },
+                    isCancelled: {
+                        asked += 1
+                        return asked == 3
+                    }
+                )
+            }
+            #expect(throws: Mesh<Space>.Error.withoutExtent) { try box.inset(by: .infinity) }
+        }
+    }
+#endif

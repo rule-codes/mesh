@@ -408,6 +408,42 @@ extension `Mesh Solids Tests` {
     }
 
     @Test
+    func `Flat faces cut into triangles move as the whole faces do`() throws {
+        let outline: [(Double, Double)] = [(0, 0), (6, 0), (6, 1), (3.5, 1), (3.5, 4), (3, 4), (3, 1), (0, 1)]
+        let corners = outline.map { Plane(x: $0.0, y: $0.1) }
+        let solid = try Mesh(raising: Mesh(filling: Polygon(vertices: corners)), from: 0, to: 1)
+        let cut = solid.triangulated.subdivided()
+        for (distance, area) in [(-0.2, 5.6 * 0.6 + 0.1 * 3), (0.3, 6.6 * 1.6 + 1.1 * 3)] {
+            let height = 1 + 2 * distance
+            for solid in [solid, cut] {
+                let moved = try solid.offset(by: distance)
+                #expect(moved.isWatertight)
+                #expect(abs(try Self.volume(moved) - area * height) < 1e-9)
+            }
+        }
+    }
+
+    @Test
+    func `A cavity that grows past the whole outer surface is refused`() throws {
+        let outer = Mesh<Space>.box(lower: Point(x: 0, y: 0, z: 0), upper: Point(x: 6, y: 6, z: 6))
+        let inner = Mesh<Space>.box(lower: Point(x: 1, y: 1, z: 1), upper: Point(x: 3, y: 3, z: 3))
+        let hollow = outer.appending(inner.reversed)
+        #expect(abs(try Self.volume(hollow.offset(by: -0.25)) - (5.5 * 5.5 * 5.5 - 2.5 * 2.5 * 2.5)) < 1e-9)
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try hollow.offset(by: -2.5) }
+    }
+
+    @Test
+    func `A ring whose hole grows past its outer side in one step is refused, not turned inside out`() throws {
+        let ring = try Self.prism(
+            [(0, 0), (4, 0), (4, 4), (0, 4), (1, 1), (1, 3), (3, 3), (3, 1)],
+            cap: [0, 1, 2, 3, 0, 4, 5, 6, 7, 4]
+        )
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try ring.offset(by: -0.49).offset(by: -0.2) }
+        let tall = Mesh(ring.faces.map { face in face.map { Space(x: ring.vertices[$0].x, y: ring.vertices[$0].y, z: 9 * ring.vertices[$0].z) } }).welded
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try tall.offset(by: -0.75) }
+    }
+
+    @Test
     func `Single precision solids far from the origin are not taken to cross themselves`() throws {
         typealias Coarse = Point<3, Float>
         let section = Self.rectangle(-0.5...0.5, -0.5...0.5).map { Point<2, Float>(x: Float($0.x), y: Float($0.y)) }
