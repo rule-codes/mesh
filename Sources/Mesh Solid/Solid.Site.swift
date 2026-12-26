@@ -11,8 +11,12 @@
             init(_ point: Homogeneous, scale: Int, incidences: Solid.Incidences = .init()) {
                 self.point = point
                 self.incidences = incidences
+                let isWhole = point.w == .one
                 func near(_ numerator: Integer) -> Double {
-                    let (significand, exponent) = Rational.approximation(of: numerator, over: point.w, scaled: Double.self)
+                    let (significand, exponent) =
+                        isWhole
+                        ? numerator.approximation(scaled: Double.self)
+                        : Rational.approximation(of: numerator, over: point.w, scaled: Double.self)
                     return Double(sign: .plus, exponent: exponent - scale, significand: significand)
                 }
                 self.near = SIMD3(near(point.x), near(point.y), near(point.z))

@@ -161,10 +161,10 @@
             }
             let flat = arrangement.flats[facet.flat]
             let whole = flat.wholeTurn(corners[0], corners[1], corners[2]) * point.w
-            return corners.indices.map { corner in
-                let turned = corners.indices.map { $0 == corner ? point : corners[$0] }
-                let share = flat.wholeTurn(turned[0], turned[1], turned[2]) * corners[corner].w
-                return whole.isNegative
+            let first = flat.wholeTurn(point, corners[1], corners[2]) * corners[0].w
+            let second = flat.wholeTurn(corners[0], point, corners[2]) * corners[1].w
+            return [first, second, whole - first - second].map { share in
+                whole.isNegative
                     ? Rational.approximation(of: -share, over: -whole, as: Scalar.self)
                     : Rational.approximation(of: share, over: whole, as: Scalar.self)
             }

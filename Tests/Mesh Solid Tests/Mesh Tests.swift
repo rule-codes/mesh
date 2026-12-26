@@ -400,5 +400,39 @@
             #expect(Self.isNear(try union.volume(), 207.0 / 512 + 1))
             #expect(union.isWatertight)
         }
+
+        @Test(arguments: Mesh<Space>.Operation.allCases)
+        func `the weights of a corner are its place among the corners of its face`(
+            operation: Mesh<Space>.Operation
+        ) throws {
+            for (one, other) in Seeded.pairs.prefix(10) {
+                let errors = try one.combined(
+                    with: other,
+                    by: operation,
+                    position: { $0 },
+                    vertex: { blend in
+                        let parts = zip(blend.corners, blend.weights)
+                        let x = parts.reduce(0) { $0 + $1.0.x * $1.1 }
+                        let y = parts.reduce(0) { $0 + $1.0.y * $1.1 }
+                        let z = parts.reduce(0) { $0 + $1.0.z * $1.1 }
+                        let place = max(abs(x - blend.position.x), abs(y - blend.position.y), abs(z - blend.position.z))
+                        return (place: place, whole: abs(blend.weights.reduce(0, +) - 1), least: blend.weights.min() ?? 0)
+                    }
+                )
+                #expect(errors.vertices.allSatisfy { $0.place < 1e-12 && $0.whole < 1e-12 && $0.least >= 0 })
+            }
+        }
+
+        @Test(arguments: Mesh<Space>.Operation.allCases)
+        func `corners that differ only in the sign of a zero are one corner`(
+            operation: Mesh<Space>.Operation
+        ) throws {
+            let (one, other) = (Self.cube(0, 0, 0), Self.box(1, 0, 0, 1, 1, 0.5))
+            let negative = other.map { Point(x: $0.x, y: $0.y == 0 ? -0.0 : $0.y, z: $0.z == 0 ? -0.0 : $0.z) }
+            let expected = try one.combined(with: other, by: operation)
+            let result = try one.combined(with: negative, by: operation)
+            #expect(result.faces == expected.faces)
+            #expect(result.vertices == expected.vertices)
+        }
     }
 #endif

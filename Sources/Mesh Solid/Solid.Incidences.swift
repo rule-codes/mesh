@@ -24,7 +24,9 @@
                 let middle = (low + high) / 2
                 if carriers[middle] < carrier { low = middle + 1 } else { high = middle }
             }
-            if low == carriers.count || carriers[low] != carrier { carriers.insert(carrier, at: low) }
+            guard low == carriers.count || carriers[low] != carrier else { return }
+            if carriers.isEmpty { carriers.reserveCapacity(8) }
+            carriers.insert(carrier, at: low)
         }
 
         mutating func formUnion(_ other: Self) {
@@ -37,7 +39,14 @@
         }
 
         func areCollinear(with second: Self, and third: Self, in plane: Int) -> Bool {
-            carriers.contains { $0 != Self.plane(plane) && second.contains($0) && third.contains($0) }
+            var (one, other) = (0, 0)
+            for carrier in carriers where carrier != Self.plane(plane) {
+                while one < second.carriers.count, second.carriers[one] < carrier { one += 1 }
+                while other < third.carriers.count, third.carriers[other] < carrier { other += 1 }
+                guard one < second.carriers.count, other < third.carriers.count else { return false }
+                if second.carriers[one] == carrier, third.carriers[other] == carrier { return true }
+            }
+            return false
         }
     }
 #endif

@@ -84,7 +84,11 @@
 
         func precedes(_ a: Solid.Site, _ b: Solid.Site) -> Bool {
             func step(_ axis: Int) -> Int {
-                Solid.direction(b.near[axis] - a.near[axis]) { (b.point[axis] * a.point.w - a.point[axis] * b.point.w).direction }
+                Solid.direction(b.near[axis] - a.near[axis]) {
+                    let (first, second) = (a.point, b.point)
+                    guard first.w == second.w else { return (second[axis] * first.w - first[axis] * second.w).direction }
+                    return first[axis] == second[axis] ? 0 : (second[axis] - first[axis]).direction
+                }
             }
             let first = step(u)
             return first != 0 ? first > 0 : step(v) > 0
