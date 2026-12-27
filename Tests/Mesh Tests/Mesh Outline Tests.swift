@@ -211,6 +211,11 @@ extension `Mesh Tests`.Outline {
     }
 
     @Test
+    func `An outline meshed with no cells is a mesh without faces`() throws {
+        #expect(try Mesh(inside: Self.guitar, around: Point(x: 0, y: 0.2), cells: 0) == .empty)
+    }
+
+    @Test
     func `A circle's outline gives the disk about its centre, as far as the curves are a circle`() throws {
         let (radius, centre) = (2.0, Plane(x: 0.25, y: -0.5))
         let k = 4 * (2.0.squareRoot() - 1) / 3

@@ -187,7 +187,7 @@ extension Mesh {
         guard !flat.faces.isEmpty else { throw .withoutExtent }
         for face in flat.faces {
             let corners = face.map { flat.vertices[$0] }
-            let apex = corners.edge(at: 0).start
+            let apex = corners.first
             let twice = zip(corners.vertices.dropFirst(), corners.vertices.dropFirst(2)).reduce(Scalar(0)) { sum, edge in
                 sum + Fill<Scalar>.side(apex, edge.0, edge.1)
             }
@@ -241,15 +241,15 @@ extension Mesh {
             let centre = sum.scaled(by: 1 / Scalar(ring.vertices.count))
             return ring.map { $0.coordinates - centre }
         }
-        let start = spokes(lower.points).edge(at: 0).start
+        let start = spokes(lower.points).first
         var nearest = (number: Cardinal.zero, distance: Scalar.infinity)
         for (number, spoke) in spokes(upper.points).vertices.enumerated() {
             let distance = (spoke - start).length
             if distance < nearest.distance { nearest = (Cardinal(UInt(number)), distance) }
         }
         var (below, above) = (steps(lower, from: .zero), steps(upper, from: nearest.number))
-        var from = lower.numbers.edge(at: 0).start
-        var to = upper.numbers.edge(at: 0).start
+        var from = lower.numbers.first
+        var to = upper.numbers.first
         for step in above.prefix(1) { to = step.edge.start }
         var faces: [Polygon<Index<Vertex>>] = []
         faces.reserveCapacity(below.count + above.count)

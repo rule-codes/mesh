@@ -374,6 +374,14 @@ extension `Mesh Solids Tests` {
     }
 
     @Test
+    func `Moving the faces of a box leaves a point that no face uses in its place`() throws {
+        let box = Mesh<Space>.box(lower: Point(x: 0, y: 0, z: 0), upper: Point(x: 2, y: 3, z: 4))
+        let loose = Space(x: 9, y: 9, z: 9)
+        let solid = try Mesh(vertices: box.vertices + [loose], faces: box.faces)
+        #expect(try solid.offset(by: 0.5).vertices == box.offset(by: 0.5).vertices + [loose])
+    }
+
+    @Test
     func `Moving a sphere gives a sphere and never one turned inside out`() throws {
         let sphere = Mesh<Space>.sphere(radius: 2, divisions: 6)
         let wider = try sphere.offset(by: 1.0)
