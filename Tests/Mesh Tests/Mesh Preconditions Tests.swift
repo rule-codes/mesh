@@ -57,14 +57,15 @@ extension `Mesh Tests`.`A mesh cannot be cut into zero cells` {
     }
 
     @Test
-    func `a bowl traps without a cell`() async {
-        await #expect(processExitsWith: .failure) { _ = Mesh<Space>.Volume.bowl(radius: 1.0, cells: 0) }
-    }
-
-    @Test
-    func `a volume below a mesh traps without a layer`() async {
-        await #expect(processExitsWith: .failure) {
-            _ = try Mesh<Space>.Volume(below: Mesh<Plane>.disk(radius: 1.0, cells: 1), layers: 0) { _ in 1.0 }
+    func `a bowl without a cell and a volume without a layer are empty`() throws {
+        let none = try Mesh<Space>.Volume(vertices: [], cells: [])
+        #expect(Mesh<Space>.Volume.bowl(radius: 1.0, cells: 0) == none)
+        #expect(try Mesh<Space>.Volume(below: Mesh<Plane>.disk(radius: 1.0, cells: 1), layers: 0) { _ in 1.0 } == none)
+        let centre: Plane = Point(x: 0, y: 0)
+        let square = `Mesh Tests`.Volume.square(1)
+        #expect(try Mesh<Space>.Volume(under: square, around: centre, depth: 1, cells: 0) == none)
+        #expect(throws: Mesh<Space>.Error.folded) {
+            try Mesh<Space>.Volume(under: square, around: centre, depth: 0, cells: 0)
         }
     }
 }

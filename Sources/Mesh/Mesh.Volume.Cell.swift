@@ -10,27 +10,40 @@ extension Mesh.Volume {
         }
 
         @inlinable
-        internal init(validated corners: [Index<Vertex>]) { self.corners = corners }
+        internal init(lower: Side, upper: Side) {
+            self.corners = [lower.0, lower.1, lower.2, lower.3, upper.0, upper.1, upper.2, upper.3]
+        }
     }
 }
 
 extension Mesh.Volume.Cell {
+    @usableFromInline typealias Side = (Index<Vertex>, Index<Vertex>, Index<Vertex>, Index<Vertex>)
+
+    @inlinable
+    internal var sides: (lower: Side, upper: Side) {
+        ((corner(0), corner(1), corner(2), corner(3)), (corner(4), corner(5), corner(6), corner(7)))
+    }
+
+    @inlinable
+    internal func corner(_ place: Int) -> Index<Vertex> { corners[place] }
+
     @inlinable
     public var faces: [Polygon<Index<Vertex>>] {
-        let c = corners
+        let (lower, upper) = sides
         return [
-            Polygon(c[0], c[3], c[2], c[1]),
-            Polygon(c[4], c[5], c[6], c[7]),
-            Polygon(c[0], c[1], c[5], c[4]),
-            Polygon(c[1], c[2], c[6], c[5]),
-            Polygon(c[2], c[3], c[7], c[6]),
-            Polygon(c[3], c[0], c[4], c[7]),
+            Polygon(lower.0, lower.3, lower.2, lower.1),
+            Polygon(upper.0, upper.1, upper.2, upper.3),
+            Polygon(lower.0, lower.1, upper.1, upper.0),
+            Polygon(lower.1, lower.2, upper.2, upper.1),
+            Polygon(lower.2, lower.3, upper.3, upper.2),
+            Polygon(lower.3, lower.0, upper.0, upper.3),
         ]
     }
 
     @inlinable
     public var reversed: Self {
-        Self(validated: Array(corners[4..<8]) + Array(corners[0..<4]))
+        let (lower, upper) = sides
+        return Self(lower: upper, upper: lower)
     }
 }
 

@@ -36,7 +36,7 @@ struct `Mesh.Sampler Tests` {
         #expect(Int(bitPattern: near.face) == 0 && near.weights == [0.25, 0.25, 0.5, 0])
         let far = sampler.location(0.75, 0.75, 0.5)
         #expect(far.weights == [0.25, 0, 0.25, 0.5])
-        let position = sampler.position(of: far)
+        let position = far.position
         #expect(position.x == 0.25 && position.y == 0.75 && position.z == 0)
         #expect(sampler.location(-3, 2, -1).weights == sampler.location(0, 1, 0).weights)
     }
@@ -49,10 +49,10 @@ struct `Mesh.Sampler Tests` {
         var generator = Mixer(state: 1)
         let draws = 60_000
         var left = 0
-        for _ in 0..<draws where sampler.position(of: generator.location(on: sampler)).x < 2 { left += 1 }
+        for _ in 0..<draws where generator.location(on: sampler).position.x < 2 { left += 1 }
         #expect(abs(Double(left) / Double(draws) - 0.5) < 0.01)
         var low = 0
-        for _ in 0..<draws where sampler.position(of: generator.location(on: sampler)).y < 0.5 { low += 1 }
+        for _ in 0..<draws where generator.location(on: sampler).position.y < 0.5 { low += 1 }
         #expect(abs(Double(low) / Double(draws) - 1.75 / 3) < 0.01)
     }
 
@@ -79,7 +79,7 @@ struct `Mesh.Sampler Tests` {
             let location = generator.location(on: sampler)
             #expect(location.weights.allSatisfy { $0 >= 0 })
             #expect(abs(location.weights.reduce(0, +) - 1) < 1e-12)
-            let place = sampler.position(of: location)
+            let place = location.position
             #expect(place.x >= 0 && place.y >= 0 && place.x + place.y <= 4 + 1e-12 && place.z == 0)
         }
     }
@@ -118,13 +118,28 @@ struct `Mesh.Sampler Tests` {
         var generator = Mixer(state: 5)
         for _ in 0..<200 {
             let location = generator.location(on: sampler)
-            let normal = sampler.interpolate(normals, at: location)
-            let place = sampler.position(of: location).coordinates
+            let normal = try #require(sampler.interpolate(normals, at: location))
+            let place = location.position.coordinates
             #expect(normal.dot(place) > 0)
             let positions = mesh.vertices.map(\.coordinates)
-            let interpolated = sampler.interpolate(positions, at: location)
+            let interpolated = try #require(sampler.interpolate(positions, at: location))
             #expect(interpolated.x == place.x && interpolated.y == place.y && interpolated.z == place.z)
         }
+    }
+
+    @Test
+    func `Values are interpolated only with one for each vertex and at a place of the mesh`() throws {
+        let corners = [at(0, 0, 0), at(1, 0, 0), at(1, 1, 0), at(0, 1, 0)]
+        let square = try #require(Sampler(Mesh(vertices: corners, faces: [Polygon(0, 1, 2, 3)])))
+        let halves = try #require(Sampler(Mesh(vertices: corners, faces: [Polygon(0, 1, 2), Polygon(0, 2, 3)])))
+        let values = corners.map(\.coordinates)
+        let middle = square.location(0.5, 0.5, 0.5)
+        #expect(square.interpolate(values, at: middle) == Vector(x: 1, y: 0.5, z: 0))
+        #expect(square.interpolate(Array(values.dropLast()), at: middle) == nil)
+        #expect(halves.interpolate(values, at: middle) == nil)
+        let second = halves.location(1, 0, 0)
+        #expect(second.face == 1)
+        #expect(square.interpolate(values, at: second) == nil)
     }
 
     @Test

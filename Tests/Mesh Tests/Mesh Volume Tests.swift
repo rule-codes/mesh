@@ -202,7 +202,7 @@ extension `Mesh Tests`.Volume {
 
     @Test func `A body under an outline keeps the top that fills it, vertex for vertex`() throws {
         let centre: Plane = Point(x: 0, y: 0.25)
-        for cells in [2, 4, 6] {
+        for cells in [1, 2, 4, 6] {
             let count = Cardinal(UInt(cells))
             let top = try Mesh(inside: `Mesh Tests`.Outline.guitar, around: centre, cells: count)
             let volume = try Mesh<Space>.Volume(under: `Mesh Tests`.Outline.guitar, around: centre, depth: 0.7, cells: count)
@@ -236,6 +236,9 @@ extension `Mesh Tests`.Volume {
         let centre: Plane = Point(x: 0, y: 0)
         #expect(throws: Mesh<Space>.Error.folded) {
             try Mesh<Space>.Volume(under: Self.square(1), around: centre, depth: 0, cells: 2)
+        }
+        #expect(throws: Mesh<Space>.Error.folded) {
+            try Mesh<Space>.Volume(under: Self.square(1), around: centre, depth: .leastNonzeroMagnitude, cells: 2)
         }
         #expect(throws: Mesh<Space>.Error.openOutline) {
             try Mesh<Space>.Volume(under: Array(Self.square(1).dropLast()), around: centre, depth: 1, cells: 2)

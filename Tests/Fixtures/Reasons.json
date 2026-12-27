@@ -572,5 +572,68 @@
     "claim": "safe",
     "reason": "The loop takes only rings of 3 corners or more, so start + 2 is below the upper bound of ring, which is an Int.",
     "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Sampler.swift interpolate index",
+    "digest": "c1fda4506c6c65f5-f4ab6a75705f15ba",
+    "claim": "safe",
+    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. The guard above returns nil unless values has one element for each vertex.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Sampler.swift location index",
+    "digest": "cb9ec97d9d26a6c0-d25b1582e4422cf3",
+    "claim": "safe",
+    "reason": "from starts at the first and to at the end of candidates; in the loop from is below to, so middle is at least from and below to, and from only grows to middle + 1 and to only shrinks to middle.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Sampler.swift location index",
+    "digest": "71fadbd1f1874b7a-d25b1582e4422cf3",
+    "claim": "safe",
+    "reason": "init adds one element to triangles and to running together and returns nil where the total area is not above 0, so both hold at least one; the search ends at most at the end of running.dropLast(), which is the last index of triangles.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Sampler.swift location index",
+    "digest": "f152875d66659545-d25b1582e4422cf3",
+    "claim": "safe",
+    "reason": "init writes each triangle.face from mesh.faces.enumerated(), and stores that same mesh, which never changes.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Track.swift init index",
+    "digest": "8cd2726075c410ce-01ade544d0c73d53",
+    "claim": "safe",
+    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. Here the mesh is section, and Track.rings(of:) gives each ring one entry for each of section.vertices.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Track.swift rings index",
+    "digest": "3b4f510669de3d57-5c62ab517125e012",
+    "claim": "safe",
+    "reason": "Each index in a ring comes from block, where add returns the number of the vertex it has just appended, and first + step is the number of one of the steps + 1 vertices appended for that column.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Volume.Cell.swift corner index",
+    "digest": "cd502f8a7b02bee9-a59e105c6cf715c0",
+    "claim": "safe",
+    "reason": "Only sides calls corner, with 0 to 7, and corners always holds 8: init(corners:) throws notHexahedron otherwise, and init(lower:upper:) writes 8.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Volume.swift welded index",
+    "digest": "7162c59f8ad62974-57ed4e560c404d9b",
+    "claim": "safe",
+    "reason": "Each corner of a cell is below vertices.count: Volume.init(vertices:cells:) throws indexOutOfBounds otherwise, and init(validated:cells:) is given only cells whose corners are numbers of the vertices given with them. The loop above adds one element to renamed for each vertex.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Volume.swift volumes index",
+    "digest": "d495dfec3b8b0403-9816b2b1501dc1a0",
+    "claim": "safe",
+    "reason": "Each corner of a cell is below vertices.count: Volume.init(vertices:cells:) throws indexOutOfBounds otherwise, and init(validated:cells:) is given only cells whose corners are numbers of the vertices given with them.",
+    "writer": 10218
   }
 ]

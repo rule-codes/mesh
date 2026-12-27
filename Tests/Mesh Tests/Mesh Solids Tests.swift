@@ -289,6 +289,55 @@ extension `Mesh Solids Tests` {
     }
 
     @Test
+    func `A path goes straight through a point on its line, also within the tolerance of a direction`() throws {
+        let least = Double.ulpOfOne.squareRoot()
+        for sideways in [0, least] {
+            let path: [Space] = [Point(x: 0, y: 0, z: 0), Point(x: 0, y: 0, z: 1), Point(x: sideways, y: 0, z: 2)]
+            let tube = try Mesh(sweeping: Self.bar, along: path, up: Self.up, join: .bevel)
+            #expect(tube.vertices.count == 12)
+            #expect(abs(try Self.volume(tube) - 2) < 1e-6)
+        }
+        let path: [Space] = [Point(x: 0, y: 0, z: 0), Point(x: 0, y: 0, z: 1), Point(x: 0.01, y: 0, z: 2)]
+        #expect(try Mesh(sweeping: Self.bar, along: path, up: Self.up, join: .bevel).vertices.count == 14)
+    }
+
+    @Test
+    func `A direction up needs more than the tolerance across the path`() throws {
+        let path = Array(Self.elbow.prefix(2))
+        let least = Double.ulpOfOne.squareRoot()
+        #expect(throws: Mesh<Space>.Error.withoutExtent) {
+            try Mesh(sweeping: Self.bar, along: path, up: Vector(x: 0, y: least, z: 1))
+        }
+        let tube = try Mesh(sweeping: Self.bar, along: path, up: Vector(x: 0, y: 2 * least, z: 1))
+        #expect(abs(try Self.volume(tube) - 5) < 1e-12)
+    }
+
+    @Test
+    func `A corner of the section within the tolerance of the bend's axis is not rounded`() throws {
+        let nearly = -Double.ulpOfOne.squareRoot()
+        let outline: Polygon<Plane> = Polygon(
+            Point(x: 0, y: -1),
+            Point(x: 1, y: 0),
+            Point(x: nearly, y: 1),
+            remaining: [Point(x: -0.5, y: 0)]
+        )
+        let tube = try Mesh(sweeping: Mesh(filling: outline), along: Self.elbow, up: Self.up, join: .bevel)
+        #expect(tube.vertices.count == 4 + 5 + 4)
+    }
+
+    @Test
+    func `An open path out of one plane turns its section at the corners alone`() throws {
+        let path: [Space] = [
+            Point(x: 0, y: 0, z: 0), Point(x: 0, y: 0, z: 4), Point(x: 4, y: 0, z: 4), Point(x: 4, y: 4, z: 4),
+        ]
+        let section = try Mesh(filling: Self.rectangle(-1...1, -0.25...0.25))
+        let tube = try Mesh(sweeping: section, along: path, up: Self.up)
+        let end = tube.vertices.filter { abs($0.y - 4) < 1e-9 }
+        #expect(end.count == 4)
+        #expect(end.allSatisfy { abs(abs($0.x - 4) - 0.25) < 1e-9 && abs(abs($0.z - 4) - 1) < 1e-9 })
+    }
+
+    @Test
     func `A closed path out of one plane shares its twist over its length`() throws {
         let path: [Space] = (0..<24).map { step in
             let angle = 2 * Double.pi * Double(step) / 24
@@ -313,6 +362,7 @@ extension `Mesh Solids Tests` {
         func tube(_ points: [(Double, Double)]) throws -> Mesh<Space> {
             try Mesh(sweeping: bar, along: points.map { Point(x: $0.0, y: 0, z: $0.1) }, up: Self.up)
         }
+        #expect(throws: Mesh<Space>.Error.folded) { try Mesh(sweeping: bar.reversed, along: Self.elbow, up: Self.up) }
         #expect(throws: Mesh<Space>.Error.pathFoldsBack) { try tube([(0, 0), (0, 5), (0, 2)]) }
         #expect(throws: Mesh<Space>.Error.withoutExtent) { try tube([(0, 0), (0, 5), (0, 5)]) }
         #expect(throws: Mesh<Space>.Error.withoutExtent) { try tube([(0, 0)]) }
@@ -320,6 +370,15 @@ extension `Mesh Solids Tests` {
         #expect(throws: Mesh<Space>.Error.crossesItself) { try tube([(0, 0), (0, 9), (5, 9), (5, 4), (-5, 4)]) }
         #expect(throws: Mesh<Space>.Error.withoutExtent) {
             try Mesh(sweeping: bar, along: Self.elbow, up: Vector(x: 0, y: 0, z: 1))
+        }
+        #expect(throws: Mesh<Space>.Error.withoutExtent) {
+            try Mesh(sweeping: bar, along: Self.elbow, up: Self.up, join: .round(steps: 0))
+        }
+        for seam in [Mesh<Space>.Seam.open, .closed] {
+            #expect(throws: Mesh<Space>.Error.withoutExtent) { try Mesh(sweeping: bar, along: [], up: Self.up, seam: seam) }
+        }
+        #expect(throws: Mesh<Space>.Error.withoutExtent) {
+            try Mesh(sweeping: bar, along: Array(Self.elbow.prefix(2)), up: Self.up, seam: .closed)
         }
     }
 

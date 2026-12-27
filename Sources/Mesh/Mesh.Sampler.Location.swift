@@ -5,10 +5,13 @@ extension Mesh.Sampler {
 
         public let weights: [Scalar]
 
+        public let position: Point<3, Scalar>
+
         @inlinable
-        public init(face: Index<Polygon<Index<Vertex>>>, weights: [Scalar]) {
+        internal init(face: Index<Polygon<Index<Vertex>>>, weights: [Scalar], position: Point<3, Scalar>) {
             self.face = face
             self.weights = weights
+            self.position = position
         }
     }
 }

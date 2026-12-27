@@ -239,14 +239,6 @@
             }
         }
 
-        @Test func `Mesh.Sampler.position(of:)`() throws {
-            let sampler = try #require(Mesh<Space>.Sampler<Double>(try Self.square))
-            let location = sampler.location(0.25, 0.25, 0.5)
-            Self.record("Mesh.Sampler.position(of:)", expected: 0) {
-                Benchmark.consume(sampler.position(of: location))
-            }
-        }
-
         @Test func `Mesh.Sampler.interpolate(_:at:)`() throws {
             let sampler = try #require(Mesh<Space>.Sampler<Double>(try Self.square))
             let location = sampler.location(0.25, 0.25, 0.5)
@@ -256,10 +248,18 @@
             }
         }
 
-        @Test func `Mesh.Sampler.Location.init(face:weights:)`() {
-            let weights: [Double] = [0.25, 0.25, 0.5, 0]
-            Self.record("Mesh.Sampler.Location.init(face:weights:)", expected: 0) {
-                Benchmark.consume(Mesh<Space>.Sampler<Double>.Location(face: Index(Ordinal(0)), weights: weights))
+        @Test func `Mesh.init(sweeping:along:up:seam:join:)`() throws {
+            let section = try Mesh<Plane>(
+                vertices: [Point(x: -1, y: -1), Point(x: 1, y: -1), Point(x: 1, y: 1), Point(x: -1, y: 1)],
+                faces: [Polygon(0, 1, 2, 3)]
+            )
+            let path = [Self.at(0, 0, 0), Self.at(0, 0, 5), Self.at(5, 0, 5)]
+            Self.record("Mesh.init(sweeping:along:up:seam:join:)", expected: 461) {
+                do {
+                    Benchmark.consume(
+                        try Mesh<Space>(sweeping: section, along: path, up: Vector(x: 0, y: 1, z: 0), join: .round(steps: 2))
+                    )
+                } catch {}
             }
         }
 
