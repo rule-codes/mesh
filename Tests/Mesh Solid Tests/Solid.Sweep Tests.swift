@@ -229,6 +229,33 @@
             #expect(sweep.tops.contains { $0.face == 0 && $0.corners.contains { $0.vertex == 8 && $0.place == Place(0.5, 0.5, 1.2) } })
         }
 
+        static func sheet(_ places: [Space], _ rings: [(Int, Int, Int)]) throws -> Mesh<Space> {
+            func index(_ number: Int) -> Index<Space> { Index<Space>(_unchecked: Ordinal(UInt(number))) }
+            return try Mesh(vertices: places, faces: rings.map { Polygon(index($0.0), index($0.1), index($0.2)) })
+        }
+
+        @Test
+        func `two faces that turn by no more than a rounding have no wedge between them, and any that turn more have one`() throws {
+            for (fall, isTurned) in [(0, false), (0x1p-31, false), (0x1p-30, false), (0x1p-29, true)] {
+                let places = [Space(x: 0, y: 0, z: 0), Space(x: 0, y: 1, z: 0), Space(x: -1, y: 0, z: 0), Space(x: 1, y: 0, z: -fall)]
+                let sheet = try Self.sheet(places, [(0, 1, 2), (0, 3, 1)])
+                let moved = sheet.map { Point(x: $0.x, y: $0.y, z: $0.z + 1) }
+                let sweep = Solid.Sweep(of: sheet, level: (sheet, [0, 1]), to: moved, by: 1)
+                #expect(sweep.faces.map { $0.sides.map { $0.wedge != nil } } == [[isTurned], [isTurned]])
+            }
+        }
+
+        @Test
+        func `a corner thrown farther than 32 times the distance is drawn back to it, and one at 32 times is not`() throws {
+            let places = [Space(x: 0, y: 0, z: 0), Space(x: 1, y: 0, z: 0), Space(x: 0, y: 1, z: 0)]
+            let sheet = try Self.sheet(places, [(0, 1, 2)])
+            for (far, end) in [(32.0, Place(-32, 0, 0)), (33, Place(0, 0, 1))] {
+                let moved = sheet.map { $0 == places[0] ? Space(x: -far, y: 0, z: 0) : Space(x: $0.x, y: $0.y, z: 1) }
+                let sweep = Solid.Sweep(of: sheet, level: (sheet, [0]), to: moved, by: 1)
+                #expect(sweep.tops.map { $0.corners.map(\.place) } == [[end, Place(1, 0, 1), Place(0, 1, 1)]])
+            }
+        }
+
         @Test
         func `a way without length stays as it is, and any other gets the length 1`() {
             #expect(Solid.Sweep.unit(Place()) == Place())

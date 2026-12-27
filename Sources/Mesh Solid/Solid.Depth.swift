@@ -52,13 +52,10 @@
                 } else if !isNear(middle, within: radius) {
                     continue
                 }
-                for corner in 0..<8 {
-                    let way = SIMD3<Double>(
-                        corner & 1 == 0 ? -0.5 : 0.5,
-                        corner & 2 == 0 ? -0.5 : 0.5,
-                        corner & 4 == 0 ? -0.5 : 0.5
-                    )
-                    boxes.append((middle + half * way, half / 2))
+                for x in [-0.5, 0.5] {
+                    for y in [-0.5, 0.5] {
+                        for z in [-0.5, 0.5] { boxes.append((middle + half * SIMD3(x, y, z), half / 2)) }
+                    }
                 }
             }
             return true

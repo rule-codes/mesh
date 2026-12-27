@@ -47,7 +47,7 @@
                 let step = wall.way * self.distance
                 tops.append((wall.part.first, wall.ring.vertices.map { (wall.part.after[$0.number] ?? wall.part.first, $0.number, $0.place + step) }))
             }
-            var sides: [Int: [Face.Side]] = [:]
+            var sides: [Int: [Face.Side]] = walls.reduce(into: [:]) { $0[$1.group] = [] }
             for border in borders {
                 let (start, end, wall, next, along, outward, first, last) = border
                 let (way, part, isWhole) = (wall.way, wall.part, !broken.contains(wall.group))
@@ -68,7 +68,7 @@
                 }
                 if !isWhole { collar(start.end, end.end, isClosed: true) }
                 guard rise > 0x1p-30, turn > 0x1p-30 else {
-                    sides[wall.group, default: []].append((start.place, end.place, nil))
+                    sides[wall.group]?.append((start.place, end.place, nil))
                     continue
                 }
                 func lean(_ corner: Corner) -> Double {
@@ -77,7 +77,7 @@
                     return out > 0 ? Self.dot(step, along) / out : 0
                 }
                 let leans = (start: Swift.min(0, lean(start)), end: Swift.max(0, lean(end)))
-                sides[wall.group, default: []].append((start.place, end.place, (along, outward, rise / turn, leans)))
+                sides[wall.group]?.append((start.place, end.place, (along, outward, rise / turn, leans)))
                 guard !isWhole, leans.start == 0 || leans.end == 0 else { continue }
                 let ridge = (way + next.way) * (self.distance / turn)
                 collar(
@@ -86,7 +86,9 @@
                     isClosed: false
                 )
             }
-            faces = walls.map { Face(way: $0.way, origin: $0.ring.first.place, sides: sides[$0.group, default: []]) }
+            faces = walls.compactMap { wall in
+                sides[wall.group].map { Face(way: wall.way, origin: wall.ring.first.place, sides: $0) }
+            }
         }
 
         var slack: Double { distance * 0x1p-36 }
@@ -173,7 +175,9 @@
             var found = Set(borders.filter { dot($0.beside.way, $0.outward) > 0x1p-30 }.map(\.wall.group))
             var pending = Array(found)
             while let group = pending.popLast() {
-                for beside in neighbours[group, default: []] where found.insert(beside).inserted { pending.append(beside) }
+                neighbours[group]?.forEach { beside in
+                    if found.insert(beside).inserted { pending.append(beside) }
+                }
             }
             return found
         }
