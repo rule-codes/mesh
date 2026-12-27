@@ -29,7 +29,6 @@
             }
             return ((numerator(x), numerator(y), numerator(z)), divisor)
         }
-
     }
 
     extension Integer {
@@ -37,10 +36,6 @@
     }
 
     extension Rational {
-        func over(_ divisor: Rational) -> Rational {
-            do { return try divided(by: divisor) } catch { preconditionFailure("A divisor of an exact share is never zero") }
-        }
-
         var direction: Int { polarity == nil ? 0 : polarity == .negative ? -1 : 1 }
     }
 
