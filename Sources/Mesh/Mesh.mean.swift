@@ -9,7 +9,8 @@ extension Mesh {
         guard isWatertight else { throw .notWatertight }
         guard disagreeing.isEmpty else { throw .windingsDisagree }
         if let moved = try uncrossed(moved(by: distance), isCancelled: isCancelled) { return moved }
-        guard let level = leveled(), level.mesh.faces.count < faces.count else { throw .crossesItself }
+        func corners(_ faces: [Polygon<Index<Vertex>>]) -> Int { faces.reduce(0) { $0 &+ $1.vertices.count } }
+        guard let level = leveled(), corners(level.mesh.faces) != corners(faces) else { throw .crossesItself }
         if let moved = try uncrossed(moved(by: distance, on: level), isCancelled: isCancelled) { return moved }
         let whole = level.mesh
         guard let moved = try whole.uncrossed(whole.moved(by: distance), isCancelled: isCancelled) else { throw .crossesItself }
@@ -94,22 +95,29 @@ extension Mesh {
     }
 
     @inlinable
-    internal static func mean<Scalar: BinaryFloatingPoint>(
+    package static func mean<Scalar: BinaryFloatingPoint>(
         _ spokes: [Vector<3, Scalar>],
         _ normal: Vector<3, Scalar>,
         _ places: [Vector<3, Scalar>]
     ) -> Vector<3, Scalar>? where Vertex == Point<3, Scalar> {
+        guard let first = spokes.first, let last = spokes.last else { return nil }
         let up = unit(normal)
-        var weights = [Scalar](repeating: 0, count: spokes.count)
-        for one in spokes.indices {
-            let other = one + 1 < spokes.count ? one + 1 : 0
-            let (a, b) = (spokes[one], spokes[other])
-            let turn = a.cross(b).dot(up)
-            guard turn != 0 else { continue }
-            let half = (a.length * b.length - a.dot(b)) / turn
-            weights[one] += half / a.length
-            weights[other] += half / b.length
+        func shares(_ start: Vector<3, Scalar>, _ end: Vector<3, Scalar>) -> (start: Scalar, end: Scalar) {
+            let turn = start.cross(end).dot(up)
+            guard turn != 0 else { return (0, 0) }
+            let half = (start.length * end.length - start.dot(end)) / turn
+            return (half / start.length, half / end.length)
         }
+        let closing = shares(last, first)
+        var weights: [Scalar] = []
+        weights.reserveCapacity(spokes.count)
+        var (start, before) = (first, closing.end)
+        for end in spokes.dropFirst() {
+            let side = shares(start, end)
+            weights.append(before + side.start)
+            (start, before) = (end, side.end)
+        }
+        weights.append(before + closing.start)
         let whole = weights.reduce(0, +)
         guard whole != 0, whole.isFinite else { return nil }
         return zip(places, weights).reduce(Vector(repeating: 0)) { $0 + $1.0.scaled(by: $1.1 / whole) }
@@ -168,13 +176,14 @@ extension Mesh {
             let origin = vertex(seed.face.first).coordinates
             while let face = pending.popLast() {
                 for edge in face.edges {
-                    guard let sides = uses[Self.key(edge)] else { continue }
-                    for (other, _) in sides {
-                        take(other) { flat in
-                            (flat.size == 0 || flat.normal.dot(seed.normal) > 0.5)
-                                && flat.face.vertices.allSatisfy {
-                                    (vertex($0).coordinates - origin).dot(seed.normal).magnitude <= limit
-                                }
+                    if let sides = uses[Self.key(edge)] {
+                        for (other, _) in sides {
+                            take(other) { flat in
+                                (flat.size == 0 || flat.normal.dot(seed.normal) > 0.5)
+                                    && flat.face.vertices.allSatisfy {
+                                        (vertex($0).coordinates - origin).dot(seed.normal).magnitude <= limit
+                                    }
+                            }
                         }
                     }
                 }
@@ -189,7 +198,9 @@ extension Mesh {
         let flats: [Flat<Scalar>] = zip(faces, areas()).map { ($0, Self.unit($1), $1.length) }
         var (levels, widest) = levels(of: flats, within: Scalar(64).ulp * reach())
         let points = vertices.map { $0.coordinates }
-        while true {
+        var split: Set<Int> = []
+        var wholes: [Polygon<Index<Vertex>>] = []
+        repeat {
             var rounds = [[[Int]]](repeating: [], count: widest.count)
             var around: [Int: Set<Int>] = [:]
             around.reserveCapacity(vertices.count)
@@ -198,8 +209,8 @@ extension Mesh {
                 rounds[level].append(corners)
                 for corner in corners { around[corner, default: []].insert(level) }
             }
-            var split: Set<Int> = []
-            var wholes: [Polygon<Index<Vertex>>] = []
+            split = []
+            wholes = []
             wholes.reserveCapacity(rounds.count)
             for (level, (seed, rounds)) in zip(widest, rounds).enumerated() {
                 let ring = Contact<Scalar>.outline(of: rounds, points, seed.normal) { corner in
@@ -213,7 +224,7 @@ extension Mesh {
                     return nil
                 }
             }
-            guard split.isEmpty else {
+            if !split.isEmpty {
                 let seeds = Set(widest.map(\.face))
                 let others = zip(levels, flats).enumerated()
                     .filter { split.contains($0.element.0) && !seeds.contains($0.offset) }
@@ -222,10 +233,10 @@ extension Mesh {
                     levels[number] = widest.count
                     widest.append((number, flat.normal))
                 }
-                continue
             }
-            let mesh = Self(validated: vertices, faces: wholes)
-            return mesh.isWatertight && mesh.disagreeing.isEmpty ? (mesh, levels) : nil
-        }
+        } while !split.isEmpty
+        let mesh = Self(validated: vertices, faces: wholes)
+        guard mesh.isWatertight, mesh.disagreeing.isEmpty else { return nil }
+        return (mesh, levels)
     }
 }

@@ -82,4 +82,70 @@ extension `Mesh.mean Tests` {
         #expect(Mesh<Space>.face([4, 2, 7]) == Self.face([4, 2, 7]))
         #expect(Mesh<Space>.face([4, 2, 7, 1, 0]) == Self.face([4, 2, 7, 1, 0]))
     }
+
+    @Test
+    func `the mean of a ring around a point is that point, and follows the ring when it moves`() throws {
+        let ring = [Vector(x: 3.0, y: 0, z: 1), Vector(x: 1, y: 4, z: 1), Vector(x: -2, y: 2, z: 1), Vector(x: -1, y: -3, z: 1)]
+        let up = Vector(x: 0.0, y: 0, z: 2)
+        for point in [Vector(x: 0.0, y: 0, z: 1), Vector(x: 1, y: 1, z: 1), Vector(x: -1, y: 0.5, z: 1)] {
+            let spokes = ring.map { $0 - point }
+            let mean = try #require(Mesh<Space>.mean(spokes, up, ring))
+            #expect((mean - point).length < 1e-12)
+            let shift = Vector(x: 5.0, y: -7, z: 2)
+            let shifted = try #require(Mesh<Space>.mean(spokes, up, ring.map { $0 + shift }))
+            #expect((shifted - point - shift).length < 1e-12)
+        }
+    }
+
+    @Test
+    func `a ring without corners or without area has no mean`() {
+        let line = [Vector(x: 1.0, y: 0, z: 0), Vector(x: 2, y: 0, z: 0), Vector(x: 3, y: 0, z: 0)]
+        let up = Vector(x: 0.0, y: 0, z: 1)
+        #expect(Mesh<Space>.mean([], up, []) == nil)
+        #expect(Mesh<Space>.mean(line, up, line) == nil)
+    }
+
+    @Test
+    func `faces move by a finite distance only`() {
+        let box = Self.box(Point(x: 0, y: 0, z: 0), Point(x: 2, y: 2, z: 2))
+        for distance in [Double.infinity, -.infinity, .nan] {
+            #expect(throws: Mesh<Space>.Error.withoutExtent) { try box.offset(by: distance) }
+        }
+    }
+
+    @Test(arguments: [0.05, 0.25, 1, 1.95])
+    func `a point on an edge does not stop the faces from moving, however near it is to a corner`(place: Double) throws {
+        let box = Self.box(Point(x: 0, y: 0, z: 0), Point(x: 2, y: 2, z: 2))
+        let rings = [[0, 3, 2, 1, 8], [4, 5, 6, 7], [0, 8, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+        let corners = [(0.0, 0.0), (2, 0), (2, 2), (0, 2)]
+        let vertices = [0.0, 2].flatMap { z in corners.map { Space(x: $0.0, y: $0.1, z: z) } } + [Point(x: place, y: 0, z: 0)]
+        let solid = try Mesh(vertices: vertices, faces: rings.map(Self.face))
+        for distance in [-0.25, 0.25] {
+            let moved = try solid.offset(by: distance)
+            #expect(moved.faces == solid.faces)
+            #expect(abs(try moved.volume() - box.offset(by: distance).volume()) < 1e-12)
+        }
+        #expect(throws: Mesh<Space>.Error.crossesItself) { try solid.offset(by: -1) }
+    }
+
+    @Test
+    func `a triangle without area belongs to the flat side around it`() throws {
+        let box = Self.box(Point(x: 0, y: 0, z: 0), Point(x: 2, y: 2, z: 2))
+        let vertices = box.vertices + [Point(x: 1, y: 1, z: 0)]
+        let floor = try #require(box.faces.firstIndex { $0.vertices.allSatisfy { box.vertices[Int(bitPattern: $0)].z == 0 } })
+        let ring = box.faces[floor].vertices.map { Int(bitPattern: $0) }
+        let parts = [[ring[0], ring[1], ring[2]], [ring[0], ring[2], 8], [ring[0], 8, ring[2], ring[3]]].map(Self.face)
+        let others = box.faces.enumerated().filter { $0.offset != floor }.map(\.element)
+        let level = try #require(try Mesh(vertices: vertices, faces: others + parts).leveled())
+        #expect(level.mesh.faces.count == 6)
+        #expect(Set(level.of.suffix(3)).count == 1)
+    }
+
+    @Test
+    func `the two sides of one triangle have no level form`() throws {
+        let vertices: [Space] = [Point(x: 0, y: 0, z: 0), Point(x: 1, y: 0, z: 0), Point(x: 0, y: 1, z: 0)]
+        let sheet = try Mesh(vertices: vertices, faces: [Self.face([0, 1, 2]), Self.face([2, 1, 0])])
+        #expect(sheet.isWatertight && sheet.disagreeing.isEmpty)
+        #expect(sheet.leveled() == nil)
+    }
 }

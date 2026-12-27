@@ -28,4 +28,14 @@ extension `Mesh.windings Tests` {
         }
         #expect(Mesh<Space>.empty.isWithin(width: 0.0))
     }
+
+    @Test
+    func `one closed surface is nested whichever way it faces, and a cavity only when it faces inward`() {
+        let outer = Mesh<Space>.box(lower: Point(x: 0, y: 0, z: 0), upper: Point(x: 6, y: 6, z: 6))
+        let inner = Mesh<Space>.box(lower: Point(x: 1, y: 1, z: 1), upper: Point(x: 3, y: 3, z: 3))
+        #expect(outer.isNested() && outer.reversed.isNested())
+        #expect(outer.appending(inner.reversed).isNested())
+        #expect(!outer.appending(inner).isNested())
+        #expect(!inner.appending(outer.reversed).isNested())
+    }
 }

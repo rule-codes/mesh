@@ -12,9 +12,10 @@ extension Mesh {
             var position = 0
             while position < shell.count {
                 for edge in shell[position].edges {
-                    guard let sides = uses[Self.key(edge)] else { continue }
-                    for (other, _) in sides {
-                        if let face = take(other) { shell.append(face) }
+                    if let sides = uses[Self.key(edge)] {
+                        for (other, _) in sides {
+                            if let face = take(other) { shell.append(face) }
+                        }
                     }
                 }
                 position += 1
@@ -25,7 +26,7 @@ extension Mesh {
     }
 
     @inlinable
-    internal func isNested<Scalar: BinaryFloatingPoint>() -> Bool where Vertex == Point<3, Scalar> {
+    package func isNested<Scalar: BinaryFloatingPoint>() -> Bool where Vertex == Point<3, Scalar> {
         let shells = shells
         guard shells.count > 1 else { return true }
         let rings = shells.map { shell in shell.faces.map { face in face.vertices.map { vertex($0).coordinates } } }
@@ -54,13 +55,10 @@ extension Mesh {
         of ring: [Vector<3, Scalar>],
         around origin: Vector<3, Scalar>
     ) -> Int where Vertex == Point<3, Scalar> {
-        guard ring.count > 0 else { return 0 }
-        let first = ring[0]
-        var start = ring[ring.endIndex - 1]
+        guard let first = ring.first, var start = ring.last else { return 0 }
         var turns = 0
         var normal = Vector<3, Scalar>(repeating: 0)
-        for index in ring.indices {
-            let end = ring[index]
+        for end in ring {
             defer { start = end }
             normal += (start - first).cross(end - first)
             let isRising = end.z > origin.z

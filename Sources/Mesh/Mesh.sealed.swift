@@ -58,20 +58,19 @@ extension Mesh {
         func turned(_ sides: [Side]) -> [Side] {
             guard sides.count > 2, let first = sides.first else { return sides }
             let axis = first.isForward ? first.end - first.start : first.start - first.end
-            func way(_ side: Side) -> Vector<3, Scalar> { side.normal.cross(side.isForward ? axis : axis.scaled(by: -1)) }
+            func way(_ side: Side) -> Vector<3, Scalar> { side.normal.cross(side.end - side.start) }
             func turn(_ one: Vector<3, Scalar>, _ other: Vector<3, Scalar>) -> Scalar { axis.dot(one.cross(other)) }
             let start = way(first)
             let reference = start - axis.scaled(by: start.dot(axis) / axis.dot(axis))
-            let ways = sides.enumerated().map { number, side in
+            let ways = sides.map { side in
                 let way = way(side)
                 let turned = turn(reference, way)
                 let quarter = turned > 0 ? 1 : turned < 0 ? 3 : reference.dot(way) > 0 ? 0 : 2
-                return (number: number, side: side, way: way, quarter: quarter)
+                return (side: side, way: way, quarter: quarter)
             }
             return ways.sorted { one, other in
                 if one.quarter != other.quarter { return one.quarter < other.quarter }
-                let turned = turn(one.way, other.way)
-                return turned != 0 ? turned > 0 : one.number < other.number
+                return turn(one.way, other.way) > 0
             }
             .map(\.side)
         }

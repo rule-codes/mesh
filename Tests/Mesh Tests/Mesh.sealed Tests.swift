@@ -38,6 +38,7 @@ extension `Mesh.sealed Tests` {
             try Self.checked(solid, volume: 10)
             #expect(solid.vertices.count { $0 == Point(x: 1, y: 1, z: 1) } == 1)
             #expect(solid.vertices.count { $0 == Point(x: 1, y: 1, z: 1.5) } == 1)
+            #expect(solid.vertices.count { $0.z != $0.z.rounded() } == 1)
         }
     }
 
@@ -60,5 +61,44 @@ extension `Mesh.sealed Tests` {
         #expect(Set(cleaned.vertices) == Set(needle.vertices))
         #expect(cleaned.faces.count == 5)
         #expect(cleaned.unpaired.count == 3)
+    }
+
+    static func at(_ turn: Int, _ height: Double) -> Space {
+        let angle = Double(turn % 12) / 12 * 2 * Double.pi
+        return Point(x: Double.cos(angle), y: Double.sin(angle), z: height)
+    }
+
+    static func post(_ turn: Int, floor: Double = 1) throws -> Mesh<Space> {
+        let vertices = [floor, floor + 1].flatMap { z in [Space(x: 0, y: 0, z: z), at(turn, z), at(turn + 1, z)] }
+        let faces = [[2, 1, 0], [3, 4, 5], [0, 1, 4, 3], [1, 2, 5, 4], [2, 0, 3, 5]].map(`Mesh.mean Tests`.face)
+        return try Mesh(vertices: vertices, faces: faces)
+    }
+
+    static func disk() throws -> Mesh<Space> {
+        let turns = Array(0..<12)
+        let vertices = turns.map { at($0, 0) } + turns.map { at($0, 1) } + [Space(x: 0, y: 0, z: 1)]
+        let sides = turns.map { [$0, ($0 + 1) % 12, ($0 + 1) % 12 + 12, $0 + 12] }
+        let top = turns.map { [24, $0 + 12, ($0 + 1) % 12 + 12] }
+        return try Mesh(vertices: vertices, faces: ([turns.reversed()] + sides + top).map(`Mesh.mean Tests`.face))
+    }
+
+    @Test(arguments: [[0, 2, 5, 9], [9, 5, 2, 0], [1, 3, 5, 7], [0, 6], [2, 4, 6, 8, 10, 0]])
+    func `posts that meet in one edge at any angle each keep an end of their own`(posts: [Int]) throws {
+        let whole = try posts.reduce(Self.disk()) { try $0.appending(Self.post($1)) }
+        let mixed = (0..<5).flatMap { step in whole.faces.indices.filter { $0 % 5 == step }.map { whole.faces[$0] } }
+        for faces in [whole.faces, mixed] {
+            let solid = try Mesh(vertices: whole.vertices, faces: faces).cleaned(within: 1e-9)
+            try Self.checked(solid, volume: Double(12 + posts.count) / 4)
+            #expect(solid.vertices.count { $0 == Point(x: 0, y: 0, z: 2) } == posts.count)
+            #expect(solid.vertices.allSatisfy { $0.z == $0.z.rounded() })
+        }
+    }
+
+    @Test(arguments: [[0, 2, 5, 9], [0, 6]])
+    func `posts on a floor of wedges, whose inner walls coincide, stay closed`(posts: [Int]) throws {
+        let parts = try (0..<12).map { try Self.post($0, floor: 0) } + posts.map { try Self.post($0) }
+        let solid = try parts.reduce(Mesh<Space>.empty) { $0.appending($1) }.cleaned(within: 1e-9)
+        try Self.checked(solid, volume: Double(12 + posts.count) / 4)
+        #expect(solid.vertices.count { $0 == Point(x: 0, y: 0, z: 2) } == posts.count)
     }
 }
