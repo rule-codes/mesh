@@ -1,14 +1,14 @@
 [
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift sphere arithmetic",
-    "digest": "a258cfd54883aea5-6baed74f1cf3baa9",
+    "digest": "4f4e64f2e5e04e34-6baed74f1cf3baa9",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literals of this line are 1, 5 and 2.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift sphere arithmetic",
-    "digest": "facc2c34bd106b30-140118959aae8ff6",
+    "digest": "685cb40fef94cb85-c572a9e5c3754f6a",
     "claim": "safe",
     "reason": "first comes from stride(from: row, to: 0, by: -1), which ends before 0, so first is at least 1 and first - 1 at least 0.",
     "writer": 10216
@@ -22,35 +22,35 @@
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift band index",
-    "digest": "fe836e1a1a0f26a6-d9e3eae8e73c9204",
+    "digest": "fe836e1a1a0f26a6-b69ad7d97e0e70a6",
     "claim": "safe",
     "reason": "Each caller of band takes sides from the outline of a flat mesh, whose corners are numbers of its vertices, and gives rings with one entry for each of those vertices: below and above in init(raising:from:to:), and swept.rings in init(sweeping:along:up:seam:join:), where Track.rings(of:) makes one entry for each point of the section.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift solid index",
-    "digest": "1fa9415bf7002291-d494890dd8eac64c",
+    "digest": "1e48d2e321d81b7e-aa2745427faa3730",
     "claim": "safe",
     "reason": "isUsed has one entry for each vertex, and each face of the mesh names only its vertices: solid() is called only in init(raising:from:to:), init(joining:seam:within:) and init(sweeping:along:up:seam:join:), which make each corner from the number of a vertex they put in the same mesh.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift shift arithmetic",
-    "digest": "393f098518afe5bc-9e57015249ae26be",
+    "digest": "393f098518afe5bc-5217b32aa572fcfc",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 1, and floating-point products and sums do not trap.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift shift arithmetic",
-    "digest": "5b168b2da9d4bbc6-9e57015249ae26be",
+    "digest": "5b168b2da9d4bbc6-5217b32aa572fcfc",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 2, and shared is not 0 by the guard at the start of turn.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift shift arithmetic",
-    "digest": "27026ba05b19a7bb-9e57015249ae26be",
+    "digest": "27026ba05b19a7bb-5217b32aa572fcfc",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 65536, which a format too small for it reads as infinity, and floating-point products do not trap.",
     "writer": 10216

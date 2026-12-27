@@ -126,13 +126,13 @@
         }
 
         @Test func `Mesh.sphere(radius:divisions:)`() {
-            Self.record("Mesh.sphere(radius:divisions:)", expected: 1170) {
+            Self.record("Mesh.sphere(radius:divisions:)", expected: 1169) {
                 Benchmark.consume(Mesh<Space>.sphere(radius: 1, divisions: 2))
             }
         }
 
         @Test func `Mesh.cylinder(radius:height:meridians:)`() {
-            Self.record("Mesh.cylinder(radius:height:meridians:)", expected: 16) {
+            Self.record("Mesh.cylinder(radius:height:meridians:)", expected: 15) {
                 do {
                     Benchmark.consume(try Mesh<Space>.cylinder(radius: 1, height: 1, meridians: 8))
                 } catch {}
@@ -140,7 +140,7 @@
         }
 
         @Test func `Mesh.cone(radius:height:meridians:)`() {
-            Self.record("Mesh.cone(radius:height:meridians:)", expected: 81) {
+            Self.record("Mesh.cone(radius:height:meridians:)", expected: 69) {
                 do {
                     Benchmark.consume(try Mesh<Space>.cone(radius: 1, height: 1, meridians: 8))
                 } catch {}
@@ -149,7 +149,7 @@
 
         @Test func `Mesh.init(raising:from:to:)`() {
             let disk = Mesh<Plane>.disk(radius: 1, cells: 2)
-            Self.record("Mesh.init(raising:from:to:)", expected: 3671) {
+            Self.record("Mesh.init(raising:from:to:)", expected: 1182) {
                 do {
                     Benchmark.consume(try Mesh(raising: disk, from: 0, to: 1))
                 } catch {}
@@ -158,7 +158,7 @@
 
         @Test func `Mesh.init(joining:seam:within:)`() {
             let sections = [Self.square(at: 0), Self.square(at: 1), Self.square(at: 2)]
-            Self.record("Mesh.init(joining:seam:within:)", expected: 792) {
+            Self.record("Mesh.init(joining:seam:within:)", expected: 349) {
                 do {
                     Benchmark.consume(try Mesh(joining: sections, within: 1e-9))
                 } catch {}
