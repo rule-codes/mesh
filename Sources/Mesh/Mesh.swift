@@ -771,11 +771,12 @@ extension Mesh {
         var parent = Array(vertices.indices)
         func root(_ index: Int) -> Int {
             var index = index
-            while true {
-                let next = parent[index]
-                guard next != index else { return index }
+            var next = parent[index]
+            while next != index {
                 index = next
+                next = parent[index]
             }
+            return index
         }
         var rest = sorted[...]
         while let first = rest.popFirst() {

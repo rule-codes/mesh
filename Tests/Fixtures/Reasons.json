@@ -8,7 +8,7 @@
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift sphere arithmetic",
-    "digest": "685cb40fef94cb85-a2fbbfe7f0b345ba",
+    "digest": "685cb40fef94cb85-fd79e8c8917175b0",
     "claim": "safe",
     "reason": "first comes from stride(from: row, to: 0, by: -1), which ends before 0, so first is at least 1 and first - 1 at least 0.",
     "writer": 10216
@@ -22,38 +22,367 @@
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift band index",
-    "digest": "fe836e1a1a0f26a6-3ab9bc65100fdad6",
+    "digest": "fe836e1a1a0f26a6-3e25fa3632bbde48",
     "claim": "safe",
     "reason": "Each caller of band takes sides from the outline of a flat mesh, whose corners are numbers of its vertices, and gives rings with one entry for each of those vertices: below and above in init(raising:from:to:), and swept.rings in init(sweeping:along:up:seam:join:), where Track.rings(of:) makes one entry for each point of the section.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift solid index",
-    "digest": "1e48d2e321d81b7e-e7c90a35939761f6",
+    "digest": "1e48d2e321d81b7e-6b890a788a16ad60",
     "claim": "safe",
     "reason": "isUsed has one entry for each vertex, and each face of the mesh names only its vertices: solid() is called only in init(raising:from:to:), init(joining:seam:within:) and init(sweeping:along:up:seam:join:), which make each corner from the number of a vertex they put in the same mesh.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift shift arithmetic",
-    "digest": "393f098518afe5bc-02d9e6adc714c18c",
+    "digest": "393f098518afe5bc-959366fdbb9add82",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 1, and floating-point products and sums do not trap.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift shift arithmetic",
-    "digest": "5b168b2da9d4bbc6-02d9e6adc714c18c",
+    "digest": "5b168b2da9d4bbc6-959366fdbb9add82",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 2, and shared is not 0 by the guard at the start of turn.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift shift arithmetic",
-    "digest": "27026ba05b19a7bb-02d9e6adc714c18c",
+    "digest": "27026ba05b19a7bb-959366fdbb9add82",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 65536, which a format too small for it reads as infinity, and floating-point products do not trap.",
     "writer": 10216
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Contact.swift corner index",
+    "digest": "4bb922dcafd3288c-da838b4fce43b0d3",
+    "claim": "safe",
+    "reason": "points holds one place for each vertex of the mesh and index comes out of its faces: init maps mesh.vertices to points and reads mesh.faces; placed(at:) hands recut its own faces and moved(by:) gives it one moved point for each vertex; leveled() hands outline corners of its faces and points mapped from vertices. Mesh.init(vertices:faces:) throws indexOutOfBounds for an index past the vertices. cuts and bridged hand back only indices they were given.",
+    "writer": 10219
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Fill.swift corner index",
+    "digest": "c185c4df71d3e6a9-124471e9226afb25",
+    "claim": "safe",
+    "reason": "place is a position of the same ring: ears(of:) makes each Tip in its loop over ring.indices, with the places before and after taken modulo ring.count, and later only copies before, here and after from one Tip to another. ring is a let of that call and never changes.",
+    "writer": 10219
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift init index",
+    "digest": "2aab34e3cc6fed5d-bf7f3bd678d07d1d",
+    "claim": "safe",
+    "reason": "Rings.close() is the only code that writes a range, and it ends each one at corners.count; corners is appended to or replaced in place and never shortened, so each range lies within it.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift pair arithmetic",
+    "digest": "95bdb80810769963-9296649bd4423d83",
+    "claim": "safe",
+    "reason": "A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. Both are thus below places.numbers.count, the length of an array of 8-byte numbers, so their sum fits in an Int.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift pair index",
+    "digest": "766be5f2f9cf93a2-9296649bd4423d83",
+    "claim": "safe",
+    "reason": "A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. first has vertices entries, both terms of sum are below vertices, and the line takes vertices off when the sum reaches it, so the index is from 0 to below vertices.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift pair index",
+    "digest": "23ab61e5b6ff375b-9296649bd4423d83",
+    "claim": "safe",
+    "reason": "later holds one entry for each slot so far, for the line before the search appends to it on each pass; other is a slot that an earlier pass or this one put in first or later, or -1, which ends the loop.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift corner index",
+    "digest": "822ca68d672efab2-113339a11bf0f63b",
+    "claim": "safe",
+    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. So slot is below corners.count.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift end index",
+    "digest": "0ecd07748ec4065d-022104bac60951b1",
+    "claim": "safe",
+    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. init appends to next as many slots as each ring has corners, so next is as long as corners.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift loop index",
+    "digest": "0168455d18857d3c-94bdbe99a126402e",
+    "claim": "safe",
+    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. face is an index of loops in run(), or an entry of owners, which init fills with the numbers of the rings and grow with into.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift normal index",
+    "digest": "e8a600da20504b43-e42fb4a2574aad85",
+    "claim": "safe",
+    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. face is an index of loops in run(), or an entry of owners, which init fills with the numbers of the rings and grow with into.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift owner index",
+    "digest": "aa2134a1a97f5e6a-5c19ca9da7a5b79c",
+    "claim": "safe",
+    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. slot is an index of loop(into) or loop(one), so it is an index of beside.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift owner index",
+    "digest": "e06f6d6ed8d7a6bc-5c19ca9da7a5b79c",
+    "claim": "safe",
+    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. beside holds slots that pair() put there, or -1, and the test on this line keeps out -1.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift set index",
+    "digest": "e8be8d8f60c99d3e-c4c9399f35aab9fd",
+    "claim": "safe",
+    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. pair() passes slot, an index of corners, or found.x and found.y after it tested that they are not negative, and both are slots.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift set index",
+    "digest": "c5e85b0402e8adee-c4c9399f35aab9fd",
+    "claim": "safe",
+    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. pair() passes slot, an index of corners, or found.x and found.y after it tested that they are not negative, and both are slots.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift count arithmetic",
+    "digest": "b80525983d2079b2-783ea8e5c5dd107d",
+    "claim": "safe",
+    "reason": "step is 1 or -1. init counts each slot once, and grow and frees take off or add back the slots of loops that were counted, so a count stays from 0 to corners.count.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift count index",
+    "digest": "4286576450f8a77c-783ea8e5c5dd107d",
+    "claim": "safe",
+    "reason": "uses and kept hold one entry per point, made in init, and place(of:) reads places.numbers, where Places.init puts only numbers of points. So the place is below uses.count.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
+    "digest": "fefc5e4beb632274-c87a404a0e5ace52",
+    "claim": "safe",
+    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. union holds slots of two loops, so each is an index of owners.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
+    "digest": "d96d0b165a185511-c87a404a0e5ace52",
+    "claim": "safe",
+    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. into is an index of loops in run().",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
+    "digest": "c2f7918d48a466f4-c87a404a0e5ace52",
+    "claim": "safe",
+    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. from is an entry of owners, which init fills with the numbers of the rings and grow with into.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
+    "digest": "9ee351e8a07cf2ed-c87a404a0e5ace52",
+    "claim": "safe",
+    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. into is an index of loops in run(), and members is as long as loops.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
+    "digest": "5be17b326800ef3a-c87a404a0e5ace52",
+    "claim": "safe",
+    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. from is an entry of owners, which init fills with the numbers of the rings and grow with into.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift isLevel index",
+    "digest": "3637f61d7d55c942-8bf29d030ffa6613",
+    "claim": "safe",
+    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. from is an entry of owners, which init fills with the numbers of the rings and grow with into.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift union index",
+    "digest": "a91e16db45116397-54a5e3f55732d05c",
+    "claim": "safe",
+    "reason": "A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. links has places.numbers.count entries, one per vertex, made in init.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift loop index",
+    "digest": "2c872d2964d588f3-392d8259f3a5637f",
+    "claim": "safe",
+    "reason": "A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. here is such a corner, read by end(_:), and links has places.numbers.count entries, one per vertex, made in init.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift frees index",
+    "digest": "a1ed92ac7d23ebcc-41b7f9dc84fd3e13",
+    "claim": "safe",
+    "reason": "uses and kept hold one entry per point, made in init, and place(of:) reads places.numbers, where Places.init puts only numbers of points. So the place is below kept.count.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift isFree index",
+    "digest": "3c2ce3d398364687-9db06c32dee4400c",
+    "claim": "safe",
+    "reason": "uses and kept hold one entry per point, made in init, and place(of:) reads places.numbers, where Places.init puts only numbers of points. place comes from place(of:), so it is below kept.count.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Merging.swift isFree index",
+    "digest": "2425dc9caf932941-9db06c32dee4400c",
+    "claim": "safe",
+    "reason": "uses and kept hold one entry per point, made in init, and place(of:) reads places.numbers, where Places.init puts only numbers of points. place comes from place(of:), so it is below uses.count.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Places.swift init precondition",
+    "digest": "d80f24ff58d6568e-f140ec7d0af1fef0",
+    "claim": "safe",
+    "reason": "shift is the number of leading zero bits of 2 * values.count + 1, which is at least 1 and below 2 to the power 61, since values is an array of 32-byte points. So the exponent is from 1 to 61, and the count is positive.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Places.swift init index",
+    "digest": "e583a3f6fb3751e9-f140ec7d0af1fef0",
+    "claim": "safe",
+    "reason": "slots has 2 to the power bitWidth - shift entries. slot starts as a 64-bit number shifted right by shift, which is below that power, and each step masks it with slots.count - 1, so it stays an index of slots.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Places.swift init index",
+    "digest": "2e9d2c7d69007c95-f140ec7d0af1fef0",
+    "claim": "safe",
+    "reason": "slots has 2 to the power bitWidth - shift entries. slot starts as a 64-bit number shifted right by shift, which is below that power, and each step masks it with slots.count - 1, so it stays an index of slots.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Places.swift init index",
+    "digest": "883c2d91fa3d1f5d-f140ec7d0af1fef0",
+    "claim": "safe",
+    "reason": "slots has 2 to the power bitWidth - shift entries. slot starts as a 64-bit number shifted right by shift, which is below that power, and each step masks it with slots.count - 1, so it stays an index of slots.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Places.swift subscript index",
+    "digest": "f470a902e5028b69-389be8e9286d35ef",
+    "claim": "safe",
+    "reason": "number is an entry of numbers, or an entry of slots that the loop in init found not negative; both are only ever given points.count just before a point is appended, and points is never shortened.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Places.swift number index",
+    "digest": "ddb0253beedda9be-cedb9c3e633ec3be",
+    "claim": "safe",
+    "reason": "init appends one number per value, and the values are the vertices of the mesh in Mesh.places and Mesh.joined. A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. So vertex is below numbers.count.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Rings.swift subscript index",
+    "digest": "d85e49758e295d78-aa0e31863ca47149",
+    "claim": "safe",
+    "reason": "Each caller takes face from indices of the same rings, or has just used it to read an array made with one entry per ring: isGrouped in Solid.Levelling.groups, and known in the init of Solid.Work that sweeps. ranges is only appended to, by close().",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Rings.swift close range",
+    "digest": "a3f193cc66717c62-675a8229a1a9671e",
+    "claim": "safe",
+    "reason": "The lower bound is 0 or what corners.count was at the last close(), the only code that writes ranges. No code of the package shortens corners: it appends to it or replaces an entry in place.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Rings.swift init index",
+    "digest": "dd7fabb4f38bb7a1-8889ba2aa419c11b",
+    "claim": "safe",
+    "reason": "position is start, start + 1, start + 2 or a later position of ring, and the loop takes only rings of 3 corners or more. close() ends each range at corners.count, and corners is never shortened, so each position lies within it.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Rings.swift init arithmetic",
+    "digest": "fc7ac7359d72d0f6-8889ba2aa419c11b",
+    "claim": "safe",
+    "reason": "The loop takes only rings of 3 corners or more, so start + 1 is below the upper bound of ring, which is an Int.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Rings.swift init arithmetic",
+    "digest": "000f71ef362f2554-8889ba2aa419c11b",
+    "claim": "safe",
+    "reason": "The loop takes only rings of 3 corners or more, so start + 2 is below the upper bound of ring, which is an Int.",
+    "writer": 10220
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Sampler.swift interpolate index",
+    "digest": "c1fda4506c6c65f5-c4c013686fd0079b",
+    "claim": "safe",
+    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. The guard above returns nil unless values has one element for each vertex.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Sampler.swift location index",
+    "digest": "cb9ec97d9d26a6c0-3c66f086825c790e",
+    "claim": "safe",
+    "reason": "from starts at the first and to at the end of candidates; in the loop from is below to, so middle is at least from and below to, and from only grows to middle + 1 and to only shrinks to middle.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Sampler.swift location index",
+    "digest": "71fadbd1f1874b7a-3c66f086825c790e",
+    "claim": "safe",
+    "reason": "init adds one element to triangles and to running together and returns nil where the total area is not above 0, so both hold at least one; the search ends at most at the end of running.dropLast(), which is the last index of triangles.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Sampler.swift location index",
+    "digest": "f152875d66659545-3c66f086825c790e",
+    "claim": "safe",
+    "reason": "init writes each triangle.face from mesh.faces.enumerated(), and stores that same mesh, which never changes.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Track.swift init index",
+    "digest": "8cd2726075c410ce-2cfdaa1066b85ad8",
+    "claim": "safe",
+    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. Here the mesh is section, and Track.rings(of:) gives each ring one entry for each of section.vertices.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Track.swift rings index",
+    "digest": "3b4f510669de3d57-3a52f062ed106733",
+    "claim": "safe",
+    "reason": "Each index in a ring comes from block, where add returns the number of the vertex it has just appended, and first + step is the number of one of the steps + 1 vertices appended for that column.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Volume.Cell.swift corner index",
+    "digest": "cd502f8a7b02bee9-82647a923e8b033f",
+    "claim": "safe",
+    "reason": "Only sides calls corner, with 0 to 7, and corners always holds 8: init(corners:) throws notHexahedron otherwise, and init(lower:upper:) writes 8.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Volume.swift welded index",
+    "digest": "7162c59f8ad62974-4479663ce46d2bda",
+    "claim": "safe",
+    "reason": "Each corner of a cell is below vertices.count: Volume.init(vertices:cells:) throws indexOutOfBounds otherwise, and init(validated:cells:) is given only cells whose corners are numbers of the vertices given with them. The loop above adds one element to renamed for each vertex.",
+    "writer": 10218
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Volume.swift volumes index",
+    "digest": "d495dfec3b8b0403-b660e54eb473f4cd",
+    "claim": "safe",
+    "reason": "Each corner of a cell is below vertices.count: Volume.init(vertices:cells:) throws indexOutOfBounds otherwise, and init(validated:cells:) is given only cells whose corners are numbers of the vertices given with them.",
+    "writer": 10218
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded arithmetic",
@@ -64,576 +393,268 @@
   },
   {
     "place": "Sources/Mesh/Mesh.swift vertex index",
-    "digest": "736fb6b5e2c161a1-6ad6f1cbf412914f",
+    "digest": "736fb6b5e2c161a1-8940cc4a6891c127",
     "claim": "safe",
     "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. Every caller in this package hands over an index out of a face of the same mesh or of its leveled one, which has the same vertices.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift normals index",
-    "digest": "94e6c504d2969a99-7b3b684a9c6b2e50",
+    "digest": "94e6c504d2969a99-568cb253d2913108",
     "claim": "safe",
     "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. sums is made with vertices.count elements.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift normals index",
-    "digest": "16d3fe8866cd22ba-7b3b684a9c6b2e50",
+    "digest": "16d3fe8866cd22ba-568cb253d2913108",
     "claim": "safe",
     "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. smooth comes from normals(per: .vertex), which gives one normal for each vertex.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift disk arithmetic",
-    "digest": "eae4ef169b6a10de-699e42f1cd7253f2",
+    "digest": "eae4ef169b6a10de-f6de761817022848",
     "claim": "safe",
     "reason": "Scalar is a BinaryFloatingPoint, by the signature of disk; its subtraction rounds and never traps, and 1 is exact in every such type.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "e8706ae2f6e8fa60-3e6a88191ff48a68",
+    "digest": "e8706ae2f6e8fa60-cd01caf7680dc0e0",
     "claim": "safe",
     "reason": "seed comes from faces.indices, and flipped is made with faces.count elements.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "7007ff7911de4923-3e6a88191ff48a68",
+    "digest": "7007ff7911de4923-cd01caf7680dc0e0",
     "claim": "safe",
     "reason": "pending holds only seeds, from faces.indices, and other.face, which uses() takes from faces.enumerated().",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "da842623573988c4-3e6a88191ff48a68",
+    "digest": "da842623573988c4-cd01caf7680dc0e0",
     "claim": "safe",
     "reason": "pending holds only seeds, from faces.indices, and other.face, which uses() takes from faces.enumerated(); flipped is made with faces.count elements.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "6be6d5fbfc23c100-3e6a88191ff48a68",
+    "digest": "6be6d5fbfc23c100-cd01caf7680dc0e0",
     "claim": "safe",
     "reason": "uses() takes each face number from faces.enumerated(), and flipped is made with faces.count elements.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "0c19430277b415cb-3e6a88191ff48a68",
+    "digest": "0c19430277b415cb-cd01caf7680dc0e0",
     "claim": "safe",
     "reason": "uses() takes each face number from faces.enumerated(), and flipped is made with faces.count elements.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift canonical precondition",
-    "digest": "99cc5e62a98cd6dd-02d9e6adc714c18c",
+    "digest": "99cc5e62a98cd6dd-959366fdbb9add82",
     "claim": "safe",
     "reason": "start comes from indices.indices of an array, so it is never negative.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift canonical precondition",
-    "digest": "39455e702576b1ff-02d9e6adc714c18c",
+    "digest": "39455e702576b1ff-959366fdbb9add82",
     "claim": "safe",
     "reason": "start comes from indices.indices of an array, so it is never negative.",
     "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.swift welded index",
-    "digest": "963488c717569452-fd6a77469366f07b",
-    "claim": "safe",
-    "reason": "parent starts as Array(vertices.indices) and is only ever given a smaller root, so each value in it is one of its indices; root is called with numbers of vertices alone.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift welded index",
-    "digest": "6b7deea40e79ad9b-fd6a77469366f07b",
-    "claim": "safe",
-    "reason": "a and b are results of root, which returns an index of parent.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift welded index",
-    "digest": "133bfe4819e45b19-fd6a77469366f07b",
-    "claim": "safe",
-    "reason": "parent is only given the smaller of two roots, so root(index) is at most index; where it is not index itself it is lower, and renamed holds one element for each lower index.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift joined index",
-    "digest": "2e2a56a6787d81d7-a78ba2bebe0e5588",
-    "claim": "safe",
-    "reason": "Reduction.run hands over only corners of its triangles, which its initializer takes from the rings, and rings is made of the vertex indices in the faces of this mesh.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift cleaned index",
-    "digest": "aa2d12ba1221b004-06688ed78ff33d1e",
-    "claim": "safe",
-    "reason": "Cleaning.make numbers each made corner with count, which starts at the number of vertices and grows by one with made; start names a vertex or an earlier made corner, and values holds all of those here.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift cleaned index",
-    "digest": "dd623d884eb55a3a-06688ed78ff33d1e",
-    "claim": "safe",
-    "reason": "Cleaning.make numbers each made corner with count, which starts at the number of vertices and grows by one with made; end names a vertex or an earlier made corner, and values holds all of those here.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift cleaned index",
-    "digest": "8f962497bf21409b-06688ed78ff33d1e",
-    "claim": "safe",
-    "reason": "made.place is a place of a triangle of Cleaning, so an index into places.points; the loop above adds one point for each number of Places, which numbers its points in the order they first appear.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift cleaned index",
-    "digest": "baa0994fb30542d4-06688ed78ff33d1e",
-    "claim": "safe",
-    "reason": "Cleaning.result lists only corners in use, each a vertex or a made corner numbered by Cleaning.make, and the loop above added one value for each made corner.",
-    "writer": 9906
-  },
-  {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "5a13c1c561190962-b9ebc8e67a74bed6",
+    "digest": "5a13c1c561190962-3a9475df52948fe8",
     "claim": "safe",
     "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. around is made with vertices.count elements.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "764d59bceac991fb-b9ebc8e67a74bed6",
+    "digest": "764d59bceac991fb-3a9475df52948fe8",
     "claim": "safe",
     "reason": "use.face is a number out of faces.enumerated(), written in the loop that fills around.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "ea3f97c3540643e2-b9ebc8e67a74bed6",
+    "digest": "ea3f97c3540643e2-3a9475df52948fe8",
     "claim": "safe",
     "reason": "use.face is a number out of faces.enumerated(), and normals has one element for each face: areas() maps the faces.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "e77e1623cc90aee3-b9ebc8e67a74bed6",
+    "digest": "e77e1623cc90aee3-3a9475df52948fe8",
     "claim": "safe",
     "reason": "use.corner is an offset in the vertices of this face and step is 1 or count - 1, so the sum is not negative and the remainder is below count, which is corners.count.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded arithmetic",
-    "digest": "8b1f1ece37821042-b9ebc8e67a74bed6",
+    "digest": "8b1f1ece37821042-3a9475df52948fe8",
     "claim": "safe",
     "reason": "count is the number of vertices of a face that holds the corner use.corner, so it is above 0: the loop that fills around writes a corner only for a vertex the face has.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "a3c3da25af346522-b9ebc8e67a74bed6",
+    "digest": "a3c3da25af346522-3a9475df52948fe8",
     "claim": "safe",
     "reason": "here holds face numbers out of faces.enumerated(), written in the loop that fills around, and normals has one element for each face: areas() maps the faces.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "f6f3ac1e098fe803-b9ebc8e67a74bed6",
+    "digest": "f6f3ac1e098fe803-3a9475df52948fe8",
     "claim": "safe",
     "reason": "earlier comes from across, which is only given positions out of here.enumerated().",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "f6748635a194646b-b9ebc8e67a74bed6",
+    "digest": "f6748635a194646b-3a9475df52948fe8",
     "claim": "safe",
     "reason": "earlier is a position out of here.enumerated(), and group starts as Array(here.indices) and is only mapped, so it keeps that length.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "0ae9bbdbbe1fc0e3-b9ebc8e67a74bed6",
+    "digest": "0ae9bbdbbe1fc0e3-3a9475df52948fe8",
     "claim": "safe",
     "reason": "position comes from here.enumerated(), and group starts as Array(here.indices) and is only mapped, so it keeps that length.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "6720f9e163cb99c4-b9ebc8e67a74bed6",
+    "digest": "6720f9e163cb99c4-3a9475df52948fe8",
     "claim": "safe",
     "reason": "slot is a value of named, written when sums had that many elements, or sums.count, and then the if above has just added the element.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "d2b813b76feff2ed-b9ebc8e67a74bed6",
+    "digest": "d2b813b76feff2ed-3a9475df52948fe8",
     "claim": "safe",
     "reason": "use.face is a number out of faces.enumerated(), written in the loop that fills around.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "a31012206f7c2cf1-b9ebc8e67a74bed6",
+    "digest": "a31012206f7c2cf1-3a9475df52948fe8",
     "claim": "safe",
     "reason": "use.face and use.corner come from faces.enumerated() and face.vertices.enumerated(), and renamed is made by mapping the same faces and their vertices.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "2b9d00af8ed923ca-b9ebc8e67a74bed6",
+    "digest": "2b9d00af8ed923ca-3a9475df52948fe8",
     "claim": "safe",
     "reason": "use.face and use.corner come from faces.enumerated() and face.vertices.enumerated(), and renamed is made by mapping the same faces and their vertices.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift term index",
-    "digest": "74854fa90609e9ff-a7a3c5861e9e4cf8",
+    "digest": "74854fa90609e9ff-18b8d433fbc0d17e",
     "claim": "safe",
     "reason": "Every caller hands over a corner out of the vertices of the same face: normals(per:) from indices.indices, shaded from face.vertices.enumerated().",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift term index",
-    "digest": "5b2672bbd06c7086-a7a3c5861e9e4cf8",
+    "digest": "5b2672bbd06c7086-18b8d433fbc0d17e",
     "claim": "safe",
     "reason": "corner is an index of indices, by the callers normals(per:) and shaded; the next one is used only where it is not count, and else 0.",
     "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.swift term index",
-    "digest": "678307c9941eecea-a7a3c5861e9e4cf8",
+    "digest": "678307c9941eecea-18b8d433fbc0d17e",
     "claim": "safe",
     "reason": "corner is an index of indices, by the callers normals(per:) and shaded; the one before is used only where corner is not 0, and else the last.",
     "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Contact.swift corner index",
-    "digest": "4bb922dcafd3288c-71fb75eaaa0c0d9b",
-    "claim": "safe",
-    "reason": "points holds one place for each vertex of the mesh and index comes out of its faces: init maps mesh.vertices to points and reads mesh.faces; placed(at:) hands recut its own faces and moved(by:) gives it one moved point for each vertex; leveled() hands outline corners of its faces and points mapped from vertices. Mesh.init(vertices:faces:) throws indexOutOfBounds for an index past the vertices. cuts and bridged hand back only indices they were given.",
-    "writer": 10219
+    "place": "Sources/Mesh/Mesh.swift Mesh.canonical condition",
+    "digest": "dc1db2315af60610",
+    "claim": "unnoticeable",
+    "reason": "deduplicated, the only caller, asks only whether two results are equal. Taking the greatest instead of the least turn still gives every turn of a face, forward or backward, the same result and every other face a different one.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Fill.swift corner index",
-    "digest": "c185c4df71d3e6a9-c493f08991aeb6dd",
-    "claim": "safe",
-    "reason": "place is a position of the same ring: ears(of:) makes each Tip in its loop over ring.indices, with the places before and after taken modulo ring.count, and later only copies before, here and after from one Tip to another. ring is a let of that call and never changes.",
-    "writer": 10219
+    "place": "Sources/Mesh/Mesh.swift Mesh.canonical condition",
+    "digest": "7c826bcf009f0b01",
+    "claim": "unnoticeable",
+    "reason": "deduplicated, the only caller, asks only whether two results are equal. Taking the greatest instead of the least turn still gives every turn of a face, forward or backward, the same result and every other face a different one.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Merging.swift init index",
-    "digest": "2aab34e3cc6fed5d-27f68ae367aaa385",
+    "place": "Sources/Mesh/Mesh.swift welded index",
+    "digest": "239ade4fd4555f38-fd6a77469366f07b",
     "claim": "safe",
-    "reason": "Rings.close() is the only code that writes a range, and it ends each one at corners.count; corners is appended to or replaced in place and never shortened, so each range lies within it.",
-    "writer": 10220
+    "reason": "parent starts as Array(vertices.indices) and is only ever given a smaller root, so each value in it is one of its indices; root is called with numbers of vertices alone.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Merging.swift pair arithmetic",
-    "digest": "95bdb80810769963-1c4ff2efb283146b",
+    "place": "Sources/Mesh/Mesh.swift welded index",
+    "digest": "18ce8cc34bd4e494-fd6a77469366f07b",
     "claim": "safe",
-    "reason": "A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. Both are thus below places.numbers.count, the length of an array of 8-byte numbers, so their sum fits in an Int.",
-    "writer": 10220
+    "reason": "parent starts as Array(vertices.indices) and is only ever given a smaller root, so each value in it is one of its indices; root is called with numbers of vertices alone.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Merging.swift pair index",
-    "digest": "766be5f2f9cf93a2-1c4ff2efb283146b",
+    "place": "Sources/Mesh/Mesh.swift welded index",
+    "digest": "8eb543fed268b3dd-fd6a77469366f07b",
     "claim": "safe",
-    "reason": "A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. first has vertices entries, both terms of sum are below vertices, and the line takes vertices off when the sum reaches it, so the index is from 0 to below vertices.",
-    "writer": 10220
+    "reason": "a and b are results of root, which returns an index of parent.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Merging.swift pair index",
-    "digest": "23ab61e5b6ff375b-1c4ff2efb283146b",
+    "place": "Sources/Mesh/Mesh.swift welded index",
+    "digest": "38a50a4649f7f362-fd6a77469366f07b",
     "claim": "safe",
-    "reason": "later holds one entry for each slot so far, for the line before the search appends to it on each pass; other is a slot that an earlier pass or this one put in first or later, or -1, which ends the loop.",
-    "writer": 10220
+    "reason": "parent is only given the smaller of two roots, so root(index) is at most index; where it is not index itself it is lower, and renamed holds one element for each lower index.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Merging.swift corner index",
-    "digest": "822ca68d672efab2-f2c22bbc340721b3",
+    "place": "Sources/Mesh/Mesh.swift joined index",
+    "digest": "2e2a56a6787d81d7-827669ba76d96a5a",
     "claim": "safe",
-    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. So slot is below corners.count.",
-    "writer": 10220
+    "reason": "Reduction.run hands over only corners of its triangles, which its initializer takes from the rings, and rings is made of the vertex indices in the faces of this mesh.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Merging.swift end index",
-    "digest": "0ecd07748ec4065d-02847e884b9dd809",
+    "place": "Sources/Mesh/Mesh.swift cleaned index",
+    "digest": "aa2d12ba1221b004-631d98b157f87358",
     "claim": "safe",
-    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. init appends to next as many slots as each ring has corners, so next is as long as corners.",
-    "writer": 10220
+    "reason": "Cleaning.make numbers each made corner with count, which starts at the number of vertices and grows by one with made; start names a vertex or an earlier made corner, and values holds all of those here.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Merging.swift loop index",
-    "digest": "0168455d18857d3c-c4ee457f44407fd8",
+    "place": "Sources/Mesh/Mesh.swift cleaned index",
+    "digest": "dd623d884eb55a3a-631d98b157f87358",
     "claim": "safe",
-    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. face is an index of loops in run(), or an entry of owners, which init fills with the numbers of the rings and grow with into.",
-    "writer": 10220
+    "reason": "Cleaning.make numbers each made corner with count, which starts at the number of vertices and grows by one with made; end names a vertex or an earlier made corner, and values holds all of those here.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Merging.swift normal index",
-    "digest": "e8a600da20504b43-fac1300515b038fd",
+    "place": "Sources/Mesh/Mesh.swift cleaned index",
+    "digest": "8f962497bf21409b-631d98b157f87358",
     "claim": "safe",
-    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. face is an index of loops in run(), or an entry of owners, which init fills with the numbers of the rings and grow with into.",
-    "writer": 10220
+    "reason": "made.place is a place of a triangle of Cleaning, so an index into places.points; the loop above adds one point for each number of Places, which numbers its points in the order they first appear.",
+    "writer": 9906
   },
   {
-    "place": "Sources/Mesh/Mesh.Merging.swift owner index",
-    "digest": "aa2134a1a97f5e6a-876490818285cee6",
+    "place": "Sources/Mesh/Mesh.swift cleaned index",
+    "digest": "baa0994fb30542d4-631d98b157f87358",
     "claim": "safe",
-    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. slot is an index of loop(into) or loop(one), so it is an index of beside.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift owner index",
-    "digest": "e06f6d6ed8d7a6bc-876490818285cee6",
-    "claim": "safe",
-    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. beside holds slots that pair() put there, or -1, and the test on this line keeps out -1.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift set index",
-    "digest": "e8be8d8f60c99d3e-436e9b927bd9d625",
-    "claim": "safe",
-    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. pair() passes slot, an index of corners, or found.x and found.y after it tested that they are not negative, and both are slots.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift set index",
-    "digest": "c5e85b0402e8adee-436e9b927bd9d625",
-    "claim": "safe",
-    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. pair() passes slot, an index of corners, or found.x and found.y after it tested that they are not negative, and both are slots.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift count arithmetic",
-    "digest": "b80525983d2079b2-d83bd6684aa2f5a5",
-    "claim": "safe",
-    "reason": "step is 1 or -1. init counts each slot once, and grow and frees take off or add back the slots of loops that were counted, so a count stays from 0 to corners.count.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift count index",
-    "digest": "4286576450f8a77c-d83bd6684aa2f5a5",
-    "claim": "safe",
-    "reason": "uses and kept hold one entry per point, made in init, and place(of:) reads places.numbers, where Places.init puts only numbers of points. So the place is below uses.count.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
-    "digest": "fefc5e4beb632274-657abf1c33724a7c",
-    "claim": "safe",
-    "reason": "corners, next, owners and beside each hold one entry per corner, which init and pair() make, and a slot is an index of corners: init takes them from rings.ranges, end(_:) from next, and grow only moves them between loops. union holds slots of two loops, so each is an index of owners.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
-    "digest": "d96d0b165a185511-657abf1c33724a7c",
-    "claim": "safe",
-    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. into is an index of loops in run().",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
-    "digest": "c2f7918d48a466f4-657abf1c33724a7c",
-    "claim": "safe",
-    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. from is an entry of owners, which init fills with the numbers of the rings and grow with into.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
-    "digest": "9ee351e8a07cf2ed-657abf1c33724a7c",
-    "claim": "safe",
-    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. into is an index of loops in run(), and members is as long as loops.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift grow index",
-    "digest": "5be17b326800ef3a-657abf1c33724a7c",
-    "claim": "safe",
-    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. from is an entry of owners, which init fills with the numbers of the rings and grow with into.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift isLevel index",
-    "digest": "3637f61d7d55c942-6f81fe1a0d05245b",
-    "claim": "safe",
-    "reason": "loops, members and normals each hold one entry per ring, made by map over rings.ranges in init, and none is appended or removed. from is an entry of owners, which init fills with the numbers of the rings and grow with into.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift union index",
-    "digest": "a91e16db45116397-fa0a1b32da3b8626",
-    "claim": "safe",
-    "reason": "A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. links has places.numbers.count entries, one per vertex, made in init.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift loop index",
-    "digest": "2c872d2964d588f3-17806998c5f5e887",
-    "claim": "safe",
-    "reason": "A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. here is such a corner, read by end(_:), and links has places.numbers.count entries, one per vertex, made in init.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift frees index",
-    "digest": "a1ed92ac7d23ebcc-ae4de78cbdb1ec5b",
-    "claim": "safe",
-    "reason": "uses and kept hold one entry per point, made in init, and place(of:) reads places.numbers, where Places.init puts only numbers of points. So the place is below kept.count.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift isFree index",
-    "digest": "3c2ce3d398364687-970d7e97f73906b6",
-    "claim": "safe",
-    "reason": "uses and kept hold one entry per point, made in init, and place(of:) reads places.numbers, where Places.init puts only numbers of points. place comes from place(of:), so it is below kept.count.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Merging.swift isFree index",
-    "digest": "2425dc9caf932941-970d7e97f73906b6",
-    "claim": "safe",
-    "reason": "uses and kept hold one entry per point, made in init, and place(of:) reads places.numbers, where Places.init puts only numbers of points. place comes from place(of:), so it is below uses.count.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Places.swift init precondition",
-    "digest": "d80f24ff58d6568e-c4f69114e2955e8a",
-    "claim": "safe",
-    "reason": "shift is the number of leading zero bits of 2 * values.count + 1, which is at least 1 and below 2 to the power 61, since values is an array of 32-byte points. So the exponent is from 1 to 61, and the count is positive.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Places.swift init index",
-    "digest": "e583a3f6fb3751e9-c4f69114e2955e8a",
-    "claim": "safe",
-    "reason": "slots has 2 to the power bitWidth - shift entries. slot starts as a 64-bit number shifted right by shift, which is below that power, and each step masks it with slots.count - 1, so it stays an index of slots.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Places.swift init index",
-    "digest": "2e9d2c7d69007c95-c4f69114e2955e8a",
-    "claim": "safe",
-    "reason": "slots has 2 to the power bitWidth - shift entries. slot starts as a 64-bit number shifted right by shift, which is below that power, and each step masks it with slots.count - 1, so it stays an index of slots.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Places.swift init index",
-    "digest": "883c2d91fa3d1f5d-c4f69114e2955e8a",
-    "claim": "safe",
-    "reason": "slots has 2 to the power bitWidth - shift entries. slot starts as a 64-bit number shifted right by shift, which is below that power, and each step masks it with slots.count - 1, so it stays an index of slots.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Places.swift subscript index",
-    "digest": "f470a902e5028b69-591ffcfb192d92d7",
-    "claim": "safe",
-    "reason": "number is an entry of numbers, or an entry of slots that the loop in init found not negative; both are only ever given points.count just before a point is appended, and points is never shortened.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Places.swift number index",
-    "digest": "ddb0253beedda9be-19813ddcb8888448",
-    "claim": "safe",
-    "reason": "init appends one number per value, and the values are the vertices of the mesh in Mesh.places and Mesh.joined. A corner is a number of a vertex: Mesh.rings takes it from a face whose corners Mesh.init(vertices:faces:) checked, and Cleaning and Reduction only pass such corners on. So vertex is below numbers.count.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Rings.swift subscript index",
-    "digest": "d85e49758e295d78-fdf0e08e727a9671",
-    "claim": "safe",
-    "reason": "Each caller takes face from indices of the same rings, or has just used it to read an array made with one entry per ring: isGrouped in Solid.Levelling.groups, and known in the init of Solid.Work that sweeps. ranges is only appended to, by close().",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Rings.swift close range",
-    "digest": "a3f193cc66717c62-ca5ee54372f46368",
-    "claim": "safe",
-    "reason": "The lower bound is 0 or what corners.count was at the last close(), the only code that writes ranges. No code of the package shortens corners: it appends to it or replaces an entry in place.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Rings.swift init index",
-    "digest": "dd7fabb4f38bb7a1-982ba718cfdaecd3",
-    "claim": "safe",
-    "reason": "position is start, start + 1, start + 2 or a later position of ring, and the loop takes only rings of 3 corners or more. close() ends each range at corners.count, and corners is never shortened, so each position lies within it.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Rings.swift init arithmetic",
-    "digest": "fc7ac7359d72d0f6-982ba718cfdaecd3",
-    "claim": "safe",
-    "reason": "The loop takes only rings of 3 corners or more, so start + 1 is below the upper bound of ring, which is an Int.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Rings.swift init arithmetic",
-    "digest": "000f71ef362f2554-982ba718cfdaecd3",
-    "claim": "safe",
-    "reason": "The loop takes only rings of 3 corners or more, so start + 2 is below the upper bound of ring, which is an Int.",
-    "writer": 10220
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Sampler.swift interpolate index",
-    "digest": "c1fda4506c6c65f5-f3e5d59800c79399",
-    "claim": "safe",
-    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. The guard above returns nil unless values has one element for each vertex.",
-    "writer": 10218
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Sampler.swift location index",
-    "digest": "cb9ec97d9d26a6c0-eda295ad4502f796",
-    "claim": "safe",
-    "reason": "from starts at the first and to at the end of candidates; in the loop from is below to, so middle is at least from and below to, and from only grows to middle + 1 and to only shrinks to middle.",
-    "writer": 10218
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Sampler.swift location index",
-    "digest": "71fadbd1f1874b7a-eda295ad4502f796",
-    "claim": "safe",
-    "reason": "init adds one element to triangles and to running together and returns nil where the total area is not above 0, so both hold at least one; the search ends at most at the end of running.dropLast(), which is the last index of triangles.",
-    "writer": 10218
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Sampler.swift location index",
-    "digest": "f152875d66659545-eda295ad4502f796",
-    "claim": "safe",
-    "reason": "init writes each triangle.face from mesh.faces.enumerated(), and stores that same mesh, which never changes.",
-    "writer": 10218
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Track.swift init index",
-    "digest": "8cd2726075c410ce-6d9616748032c820",
-    "claim": "safe",
-    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. Here the mesh is section, and Track.rings(of:) gives each ring one entry for each of section.vertices.",
-    "writer": 10218
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Track.swift rings index",
-    "digest": "3b4f510669de3d57-3bb120b6c7a5312b",
-    "claim": "safe",
-    "reason": "Each index in a ring comes from block, where add returns the number of the vertex it has just appended, and first + step is the number of one of the steps + 1 vertices appended for that column.",
-    "writer": 10218
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Volume.Cell.swift corner index",
-    "digest": "cd502f8a7b02bee9-d6c22595e921bfc7",
-    "claim": "safe",
-    "reason": "Only sides calls corner, with 0 to 7, and corners always holds 8: init(corners:) throws notHexahedron otherwise, and init(lower:upper:) writes 8.",
-    "writer": 10218
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Volume.swift welded index",
-    "digest": "7162c59f8ad62974-ba1826598f5ee654",
-    "claim": "safe",
-    "reason": "Each corner of a cell is below vertices.count: Volume.init(vertices:cells:) throws indexOutOfBounds otherwise, and init(validated:cells:) is given only cells whose corners are numbers of the vertices given with them. The loop above adds one element to renamed for each vertex.",
-    "writer": 10218
-  },
-  {
-    "place": "Sources/Mesh/Mesh.Volume.swift volumes index",
-    "digest": "d495dfec3b8b0403-1fdf95656eefc955",
-    "claim": "safe",
-    "reason": "Each corner of a cell is below vertices.count: Volume.init(vertices:cells:) throws indexOutOfBounds otherwise, and init(validated:cells:) is given only cells whose corners are numbers of the vertices given with them.",
-    "writer": 10218
+    "reason": "Cleaning.result lists only corners in use, each a vertex or a made corner numbered by Cleaning.make, and the loop above added one value for each made corner.",
+    "writer": 9906
   }
 ]
