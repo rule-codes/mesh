@@ -1,24 +1,25 @@
 extension Mesh {
 
     @inlinable
-    internal var shells: [[Int]] {
+    internal var shells: [(seed: Polygon<Index<Vertex>>, faces: [Polygon<Index<Vertex>>])] {
         let uses = uses()
-        var isFound = [Bool](repeating: false, count: faces.count)
-        var shells: [[Int]] = []
-        for seed in faces.indices where !isFound[seed] {
-            isFound[seed] = true
+        var left: [Polygon<Index<Vertex>>?] = faces
+        func take(_ number: Int) -> Polygon<Index<Vertex>>? { left[number].take() }
+        var shells: [(seed: Polygon<Index<Vertex>>, faces: [Polygon<Index<Vertex>>])] = []
+        for number in faces.indices {
+            guard let seed = take(number) else { continue }
             var shell = [seed]
             var position = 0
             while position < shell.count {
-                for edge in faces[shell[position]].edges {
-                    for (other, _) in uses[Self.key(edge)] ?? [] where !isFound[other] {
-                        isFound[other] = true
-                        shell.append(other)
+                for edge in shell[position].edges {
+                    guard let sides = uses[Self.key(edge)] else { continue }
+                    for (other, _) in sides {
+                        if let face = take(other) { shell.append(face) }
                     }
                 }
                 position += 1
             }
-            shells.append(shell)
+            shells.append((seed, shell))
         }
         return shells
     }
@@ -27,21 +28,25 @@ extension Mesh {
     internal func isNested<Scalar: BinaryFloatingPoint>() -> Bool where Vertex == Point<3, Scalar> {
         let shells = shells
         guard shells.count > 1 else { return true }
-        let rings = faces.map { face in face.vertices.map { vertices[$0].coordinates } }
-        return shells.indices.allSatisfy { number in
-            let origin = rings[shells[number][0]][0]
-            let volume = shells[number].reduce(Scalar(0)) { sum, face in
-                let corners = rings[face].map { $0 - origin }
-                return sum
-                    + zip(corners.dropFirst(), corners.dropFirst(2)).reduce(Scalar(0)) {
-                        $0 + corners[0].dot($1.0.cross($1.1))
-                    }
+        let rings = shells.map { shell in shell.faces.map { face in face.vertices.map { vertex($0).coordinates } } }
+        for (number, shell) in shells.enumerated() {
+            let origin = vertex(shell.seed.first).coordinates
+            var volume = Scalar(0)
+            for face in shell.faces {
+                let first = vertex(face.first).coordinates - origin
+                var part = Scalar(0)
+                for (second, third) in zip(face.vertices.dropFirst(), face.vertices.dropFirst(2)) {
+                    part += first.dot((vertex(second).coordinates - origin).cross(vertex(third).coordinates - origin))
+                }
+                volume += part
             }
-            let around = shells.indices.reduce(0) { sum, other in
-                other == number ? sum : shells[other].reduce(sum) { $0 + Self.windings(of: rings[$1], around: origin) }
+            var around = 0
+            for (other, rings) in rings.enumerated() where other != number {
+                for ring in rings { around &+= Self.windings(of: ring, around: origin) }
             }
-            return around == (volume < 0 ? 1 : 0)
+            guard around == (volume < 0 ? 1 : 0) else { return false }
         }
+        return true
     }
 
     @inlinable
@@ -49,19 +54,23 @@ extension Mesh {
         of ring: [Vector<3, Scalar>],
         around origin: Vector<3, Scalar>
     ) -> Int where Vertex == Point<3, Scalar> {
+        guard ring.count > 0 else { return 0 }
+        let first = ring[0]
+        var start = ring[ring.endIndex - 1]
         var turns = 0
         var normal = Vector<3, Scalar>(repeating: 0)
         for index in ring.indices {
-            let (start, end) = (ring[index], ring[(index + 1) % ring.count])
-            normal += (start - ring[0]).cross(end - ring[0])
+            let end = ring[index]
+            defer { start = end }
+            normal += (start - first).cross(end - first)
             let isRising = end.z > origin.z
             guard (start.z > origin.z) != isRising else { continue }
             let (low, high) = isRising ? (start, end) : (end, start)
             let side = (high.y - low.y) * (origin.z - low.z) - (origin.y - low.y) * (high.z - low.z)
             guard side > 0 else { continue }
-            turns += isRising ? 1 : -1
+            turns &+= isRising ? 1 : -1
         }
-        guard turns != 0, (ring[0] - origin).dot(normal) * normal.x > 0 else { return 0 }
+        guard turns != 0, (first - origin).dot(normal) * normal.x > 0 else { return 0 }
         return turns
     }
 

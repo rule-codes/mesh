@@ -5,135 +5,132 @@ extension Mesh {
     @inlinable
     internal static func sealed<Scalar: BinaryFloatingPoint>(_ mesh: Self) -> Self where Vertex == Point<3, Scalar> {
         guard !mesh.isWatertight else { return mesh }
-        let (vertices, faces) = (mesh.vertices, mesh.faces)
+        typealias Side = (
+            slot: Int, next: Int, isForward: Bool,
+            start: Vector<3, Scalar>, end: Vector<3, Scalar>, normal: Vector<3, Scalar>
+        )
         var numbers: [Vertex: Int] = [:]
-        var points: [Vector<3, Scalar>] = []
-        let places = vertices.map { vertex in
+        numbers.reserveCapacity(mesh.vertices.count)
+        let places = mesh.vertices.map { vertex in
             if let number = numbers[vertex] { return number }
-            let number = points.count
+            let number = numbers.count
             numbers[vertex] = number
-            points.append(vertex.coordinates)
             return number
         }
-        let loops = faces.map { face in face.vertices.map { Int(bitPattern: $0) } }
-        var firsts: [Int] = []
-        firsts.reserveCapacity(loops.count)
-        var slots = 0
-        for loop in loops {
-            firsts.append(slots)
-            slots += loop.count
-        }
-        var uses: [Segment<Int>: [(face: Int, corner: Int, isForward: Bool)]] = [:]
+        func place(_ corner: Index<Vertex>) -> Int { places[Int(bitPattern: corner)] }
+        var roots: [Int] = []
+        var uses: [Segment<Int>: [Side]] = [:]
         var edges: [Segment<Int>] = []
-        for (number, loop) in loops.enumerated() {
-            for corner in loop.indices {
-                let (start, end) = (places[loop[corner]], places[loop[(corner + 1) % loop.count]])
+        for face in mesh.faces {
+            let origin = mesh.vertex(face.first).coordinates
+            var normal = Vector<3, Scalar>(repeating: 0)
+            for (second, third) in zip(face.vertices.dropFirst(), face.vertices.dropFirst(2)) {
+                normal += (mesh.vertex(second).coordinates - origin).cross(mesh.vertex(third).coordinates - origin)
+            }
+            let first = roots.count
+            let last = first &+ face.vertices.count &- 1
+            for side in face.edges {
+                let slot = roots.count
+                roots.append(slot)
+                let (start, end) = (place(side.start), place(side.end))
                 let edge = Segment(start: Swift.min(start, end), end: Swift.max(start, end))
                 if uses[edge] == nil { edges.append(edge) }
-                uses[edge, default: []].append((number, corner, start < end))
+                uses[edge, default: []].append(
+                    (
+                        slot, slot == last ? first : slot &+ 1, start < end,
+                        mesh.vertex(side.start).coordinates, mesh.vertex(side.end).coordinates, normal
+                    )
+                )
             }
         }
         guard uses.values.allSatisfy({ all in 2 * all.count(where: \.isForward) == all.count }) else { return mesh }
-        let normals = loops.map { loop in
-            let origin = points[places[loop[0]]]
-            var sum = Vector<3, Scalar>(repeating: 0)
-            for (second, third) in zip(loop.dropFirst(), loop.dropFirst(2)) {
-                sum += (points[places[second]] - origin).cross(points[places[third]] - origin)
-            }
-            return sum
-        }
-        var roots = Array(0..<slots)
+        func parent(_ slot: Int) -> Int { roots[slot] }
         func root(_ slot: Int) -> Int {
             var slot = slot
-            while roots[slot] != slot {
-                roots[slot] = roots[roots[slot]]
-                slot = roots[slot]
+            while parent(slot) != slot {
+                let next = parent(parent(slot))
+                roots[slot] = next
+                slot = next
             }
             return slot
         }
-        func next(_ face: Int, _ corner: Int) -> Int { firsts[face] + (corner + 1) % loops[face].count }
-        func turned(_ ways: [Vector<3, Scalar>], about axis: Vector<3, Scalar>) -> [Int] {
-            let reference = ways[0] - axis.scaled(by: ways[0].dot(axis) / axis.dot(axis))
+        func join(_ one: Int, _ other: Int) { roots[root(one)] = root(other) }
+        func turned(_ sides: [Side]) -> [Side] {
+            guard sides.count > 2, let first = sides.first else { return sides }
+            let axis = first.isForward ? first.end - first.start : first.start - first.end
+            func way(_ side: Side) -> Vector<3, Scalar> { side.normal.cross(side.isForward ? axis : axis.scaled(by: -1)) }
             func turn(_ one: Vector<3, Scalar>, _ other: Vector<3, Scalar>) -> Scalar { axis.dot(one.cross(other)) }
-            let quarters = ways.map { way in
+            let start = way(first)
+            let reference = start - axis.scaled(by: start.dot(axis) / axis.dot(axis))
+            let ways = sides.enumerated().map { number, side in
+                let way = way(side)
                 let turned = turn(reference, way)
-                return turned > 0 ? 1 : turned < 0 ? 3 : reference.dot(way) > 0 ? 0 : 2
+                let quarter = turned > 0 ? 1 : turned < 0 ? 3 : reference.dot(way) > 0 ? 0 : 2
+                return (number: number, side: side, way: way, quarter: quarter)
             }
-            return ways.indices.sorted { one, other in
-                if quarters[one] != quarters[other] { return quarters[one] < quarters[other] }
-                let turned = turn(ways[one], ways[other])
-                return turned != 0 ? turned > 0 : one < other
+            return ways.sorted { one, other in
+                if one.quarter != other.quarter { return one.quarter < other.quarter }
+                let turned = turn(one.way, other.way)
+                return turned != 0 ? turned > 0 : one.number < other.number
             }
+            .map(\.side)
         }
-        var pairs: [(forward: (face: Int, corner: Int), backward: (face: Int, corner: Int))] = []
-        for edge in edges {
-            let all = uses[edge] ?? []
-            var order = Array(all.indices)
-            if all.count > 2 {
-                let axis = points[edge.end] - points[edge.start]
-                order = turned(
-                    all.map { use in normals[use.face].cross(use.isForward ? axis : axis.scaled(by: -1)) },
-                    about: axis
-                )
-            }
+        var pairs: [(forward: Side, backward: Side)] = []
+        for sides in edges.lazy.compactMap({ uses[$0] }) {
+            let all = turned(sides)
             var depth = 0
             var lowest = (depth: 0, place: 0)
-            for (place, use) in order.enumerated() {
-                depth += all[use].isForward ? -1 : 1
-                if depth < lowest.depth { lowest = (depth, place + 1) }
+            for (place, side) in all.enumerated() {
+                depth &+= side.isForward ? -1 : 1
+                if depth < lowest.depth { lowest = (depth, place &+ 1) }
             }
-            var open: [(face: Int, corner: Int)] = []
-            for step in order.indices {
-                let use = all[order[(lowest.place + step) % order.count]]
-                if !use.isForward {
-                    open.append((use.face, use.corner))
-                } else if let other = open.popLast() {
-                    pairs.append(((use.face, use.corner), other))
+            var open: [Side] = []
+            for isBefore in [false, true] {
+                for (place, side) in all.enumerated() where (place < lowest.place) == isBefore {
+                    if !side.isForward {
+                        open.append(side)
+                    } else if let other = open.popLast() {
+                        pairs.append((side, other))
+                    }
                 }
             }
         }
         for (one, other) in pairs {
-            roots[root(firsts[one.face] + one.corner)] = root(next(other.face, other.corner))
-            roots[root(next(one.face, one.corner))] = root(firsts[other.face] + other.corner)
+            join(one.slot, other.next)
+            join(one.next, other.slot)
         }
         var seen: Set<Segment<Int>> = []
-        var middles: [Int: Int] = [:]
-        var added: [Vertex] = []
+        var middles: [Int: (slot: Int, vertex: Vertex)] = [:]
         for (one, other) in pairs {
-            let (start, end) = (root(firsts[one.face] + one.corner), root(next(one.face, one.corner)))
+            let (start, end) = (root(one.slot), root(one.next))
             guard !seen.insert(Segment(start: Swift.min(start, end), end: Swift.max(start, end))).inserted else { continue }
-            let loop = loops[one.face]
-            let both = vertices[loop[one.corner]].coordinates + vertices[loop[(one.corner + 1) % loop.count]].coordinates
-            middles[firsts[one.face] + one.corner] = added.count
-            middles[firsts[other.face] + other.corner] = added.count
-            added.append(Point(coordinates: both.scaled(by: 1 / 2)))
+            let middle = (slot: one.slot, vertex: Point(coordinates: (one.start + one.end).scaled(by: 1 / 2)))
+            middles[one.slot] = middle
+            middles[other.slot] = middle
         }
-        var named = [Int?](repeating: nil, count: slots)
-        var middle = [Int?](repeating: nil, count: added.count)
         var kept: [Vertex] = []
-        kept.reserveCapacity(vertices.count + added.count)
-        func keep(_ vertex: Vertex, in name: inout Int?) -> Int {
-            if let name { return name }
-            let new = kept.count
-            name = new
+        kept.reserveCapacity(mesh.vertices.count)
+        func keep(_ vertex: Vertex, as slot: Int, in names: inout [Int: Int]) -> Int {
+            if let name = names[slot] { return name }
+            let name = kept.count
+            names[slot] = name
             kept.append(vertex)
-            return new
+            return name
         }
-        let polygons = loops.enumerated().map { number, loop in
-            var corners: [Int] = []
-            var start: Int?
-            for corner in loop.indices {
-                let slot = firsts[number] + corner
-                corners.append(keep(vertices[loop[corner]], in: &named[root(slot)]))
-                if let found = middles[slot] {
-                    start = start ?? corners.count
-                    corners.append(keep(added[found], in: &middle[found]))
-                }
+        var named: [Int: Int] = [:]
+        named.reserveCapacity(mesh.vertices.count)
+        var halved: [Int: Int] = [:]
+        var slot = 0
+        let faces = mesh.faces.compactMap { face in
+            var (before, after): ([Int], [Int]) = ([], [])
+            for corner in face.vertices {
+                let name = keep(mesh.vertex(corner), as: root(slot), in: &named)
+                if after.isEmpty { before.append(name) } else { after.append(name) }
+                if let middle = middles[slot] { after.append(keep(middle.vertex, as: middle.slot, in: &halved)) }
+                slot &+= 1
             }
-            let first = start ?? 0
-            let turned = (corners[first...] + corners[..<first]).map(Self.index)
-            return Polygon(turned[0], turned[1], turned[2], remaining: Array(turned.dropFirst(3)))
+            return Self.face(after + before)
         }
-        return Self(validated: kept, faces: polygons)
+        return Self(validated: kept, faces: faces)
     }
 }
