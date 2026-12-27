@@ -61,7 +61,7 @@
             on known: Solid.Incidences,
             at corner: SIMD3<Int>?,
             across segment: Solid.Meeting?,
-            otherwise point: () -> Solid.Homogeneous
+            otherwise make: () -> Solid.Site
         ) -> Int {
             if let corner, let number = corners[corner] {
                 let site = cornerSites.at(number)
@@ -76,10 +76,8 @@
                         scale: scale,
                         incidences: known
                     )
-                } else if let segment {
-                    Solid.Site.at(segment, scale: scale, incidences: known)
                 } else {
-                    Solid.Site(point(), scale: scale, incidences: known)
+                    make()
                 }
             let number = add(site)
             if let corner, corners.insert(corner).isNew { cornerSites.append(number) }
@@ -213,7 +211,10 @@
             known.insert(Solid.Incidences.plane(flat))
             let place = self.corner(of: known) ?? self.corner(of: shared, at: flat)
             let segment = Solid.Meeting.segment(start, end, planes.flats.at(flat))
-            let site = site(from: start, to: end, on: known, at: place, across: segment) { segment.point }
+            let scale = scale
+            let site = site(from: start, to: end, on: known, at: place, across: segment) {
+                Solid.Site.at(segment, scale: scale, incidences: known)
+            }
             meetingSites.append(site)
             return site
         }
@@ -454,8 +455,11 @@
                 known.formUnion(wall)
                 let corner = corner(of: known) ?? corner(of: line, wall, on: flat) ?? corner(of: wall, line, on: flat)
                 let segment = wall.planes.first { $0 != flat.number }.map { Solid.Meeting.segment(a, b, planes.flats.at($0)) }
+                let scale = scale
                 let point = site(from: a, to: b, on: known, at: corner, across: segment) {
-                    a.meeting(b, heights: (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b)))
+                    if let segment { return Solid.Site.at(segment, scale: scale, incidences: known) }
+                    let exact = a.meeting(b, heights: (flat.wholeTurn(c, d, a), flat.wholeTurn(c, d, b)))
+                    return Solid.Site(exact, scale: scale, incidences: known)
                 }
                 division.mark(first, at: point)
                 division.mark(second, at: point)
