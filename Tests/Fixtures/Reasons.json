@@ -1,243 +1,5 @@
 [
   {
-    "place": "Sources/Mesh/Mesh.swift vertex index",
-    "digest": "736fb6b5e2c161a1-783a671426ee998b",
-    "claim": "safe",
-    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. Every caller in Mesh.swift hands over an index out of a face of the same mesh, or an end of one of its edges.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift normals index",
-    "digest": "94e6c504d2969a99-31ed7bd383022fc2",
-    "claim": "safe",
-    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. sums is made with vertices.count elements.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift normals index",
-    "digest": "16d3fe8866cd22ba-31ed7bd383022fc2",
-    "claim": "safe",
-    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. smooth comes from normals(per: .vertex), which gives one normal for each vertex.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift disk arithmetic",
-    "digest": "dfaf5add3bce32d3-2853e5534e819300",
-    "claim": "safe",
-    "reason": "Scalar is a BinaryFloatingPoint, by the signature of disk; its subtraction rounds and never traps, and 1 is exact in every such type.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "e8706ae2f6e8fa60-344bee1476547514",
-    "claim": "safe",
-    "reason": "seed comes from faces.indices, and flipped is made with faces.count elements.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "7007ff7911de4923-344bee1476547514",
-    "claim": "safe",
-    "reason": "pending holds only seeds, from faces.indices, and other.face, which uses() takes from faces.enumerated().",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "da842623573988c4-344bee1476547514",
-    "claim": "safe",
-    "reason": "pending holds only seeds, from faces.indices, and other.face, which uses() takes from faces.enumerated(); flipped is made with faces.count elements.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "6be6d5fbfc23c100-344bee1476547514",
-    "claim": "safe",
-    "reason": "uses() takes each face number from faces.enumerated(), and flipped is made with faces.count elements.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift oriented index",
-    "digest": "0c19430277b415cb-344bee1476547514",
-    "claim": "safe",
-    "reason": "uses() takes each face number from faces.enumerated(), and flipped is made with faces.count elements.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift canonical precondition",
-    "digest": "99cc5e62a98cd6dd-4d1565c2fbce922e",
-    "claim": "safe",
-    "reason": "start comes from indices.indices of an array, so it is never negative.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift canonical precondition",
-    "digest": "39455e702576b1ff-4d1565c2fbce922e",
-    "claim": "safe",
-    "reason": "start comes from indices.indices of an array, so it is never negative.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift welded index",
-    "digest": "c574c4e94c09764f-ae14d79d81a3a78d",
-    "claim": "safe",
-    "reason": "parent starts as Array(vertices.indices) and is only ever given a smaller root, so each value in it is one of its indices; root is called with numbers of vertices alone.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift welded index",
-    "digest": "94fa596e245b3c70-ae14d79d81a3a78d",
-    "claim": "safe",
-    "reason": "a and b are results of root, which returns an index of parent.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift welded index",
-    "digest": "005c17e57f53de49-ae14d79d81a3a78d",
-    "claim": "safe",
-    "reason": "parent is only given the smaller of two roots, so root(index) is at most index; where it is not index itself it is lower, and renamed holds one element for each lower index.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift joined index",
-    "digest": "3b916e5dfe4e0b14-b7ce3eaa32adbaa7",
-    "claim": "safe",
-    "reason": "Reduction.run hands over only corners of its triangles, which its initializer takes from the rings, and rings is made of the vertex indices in the faces of this mesh.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift cleaned index",
-    "digest": "1b43ab0711fd3b8c-46485ff476cbed50",
-    "claim": "safe",
-    "reason": "Cleaning.make numbers each made corner with count, which starts at the number of vertices and grows by one with made; start names a vertex or an earlier made corner, and values holds all of those here.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift cleaned index",
-    "digest": "c4fb67499bdece8f-46485ff476cbed50",
-    "claim": "safe",
-    "reason": "Cleaning.make numbers each made corner with count, which starts at the number of vertices and grows by one with made; end names a vertex or an earlier made corner, and values holds all of those here.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift cleaned index",
-    "digest": "f76bda84ee8fa9ef-46485ff476cbed50",
-    "claim": "safe",
-    "reason": "made.place is a place of a triangle of Cleaning, so an index into places.points; the loop above adds one point for each number of Places, which numbers its points in the order they first appear.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift cleaned index",
-    "digest": "4aa04fd5873fd3ad-46485ff476cbed50",
-    "claim": "safe",
-    "reason": "Cleaning.result lists only corners in use, each a vertex or a made corner numbered by Cleaning.make, and the loop above added one value for each made corner.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded arithmetic",
-    "digest": "2efc872a93b63170-6baed74f1cf3baa9",
-    "claim": "safe",
-    "reason": "Scalar is a BinaryFloatingPoint, by the signature of shaded; its multiplication rounds and never traps, and 8 is exact in every such type.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "7b16bd869c00a4b2-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. around is made with vertices.count elements.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "eafe8fa9fb1fd986-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "use.face is a number out of faces.enumerated(), written in the loop that fills around.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "3fa88d4ac32b92d2-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "use.face is a number out of faces.enumerated(), and normals has one element for each face: areas() maps the faces.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "6b0bfb6c59a6b5d8-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "use.corner is an offset in the vertices of this face and step is 1 or count - 1, so the sum is not negative and the remainder is below count, which is corners.count.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded arithmetic",
-    "digest": "875a9be5e13ae714-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "count is the number of vertices of a face that holds the corner use.corner, so it is above 0: the loop that fills around writes a corner only for a vertex the face has.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "e832a3f814a8bb83-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "earlier.position is a position out of here.enumerated(), and group starts as Array(here.indices) and is only mapped, so it keeps that length.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "7e9eeca4ffab9076-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "position comes from here.enumerated(), and group starts as Array(here.indices) and is only mapped, so it keeps that length.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "10e33288eb8e37b1-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "slot is a value of named, written when sums had that many elements, or sums.count, and then the if above has just added the element.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "cf5edd3b996510e8-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "use.face is a number out of faces.enumerated(), written in the loop that fills around.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "db9854e39ededd57-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "use.face and use.corner come from faces.enumerated() and face.vertices.enumerated(), and renamed is made by mapping the same faces and their vertices.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift shaded index",
-    "digest": "e8cbbf9861b90501-4907ee1bef319532",
-    "claim": "safe",
-    "reason": "use.face and use.corner come from faces.enumerated() and face.vertices.enumerated(), and renamed is made by mapping the same faces and their vertices.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift term index",
-    "digest": "74854fa90609e9ff-fbb2241be041390e",
-    "claim": "safe",
-    "reason": "Every caller hands over a corner out of the vertices of the same face: normals(per:) from indices.indices, shaded from face.vertices.enumerated().",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift term index",
-    "digest": "5b2672bbd06c7086-fbb2241be041390e",
-    "claim": "safe",
-    "reason": "corner is an index of indices, by the callers normals(per:) and shaded; the next one is used only where it is not count, and else 0.",
-    "writer": 9906
-  },
-  {
-    "place": "Sources/Mesh/Mesh.swift term index",
-    "digest": "678307c9941eecea-fbb2241be041390e",
-    "claim": "safe",
-    "reason": "corner is an index of indices, by the callers normals(per:) and shaded; the one before is used only where corner is not 0, and else the last.",
-    "writer": 9906
-  },
-  {
     "place": "Sources/Mesh/Mesh.cylinder.swift sphere arithmetic",
     "digest": "a258cfd54883aea5-6baed74f1cf3baa9",
     "claim": "safe",
@@ -246,7 +8,7 @@
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift sphere arithmetic",
-    "digest": "facc2c34bd106b30-87be0239b80d0266",
+    "digest": "facc2c34bd106b30-140118959aae8ff6",
     "claim": "safe",
     "reason": "first comes from stride(from: row, to: 0, by: -1), which ends before 0, so first is at least 1 and first - 1 at least 0.",
     "writer": 10216
@@ -260,38 +22,290 @@
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift band index",
-    "digest": "fe836e1a1a0f26a6-cb0ae6cd60dc6744",
+    "digest": "fe836e1a1a0f26a6-d9e3eae8e73c9204",
     "claim": "safe",
     "reason": "Each caller of band takes sides from the outline of a flat mesh, whose corners are numbers of its vertices, and gives rings with one entry for each of those vertices: below and above in init(raising:from:to:), and swept.rings in init(sweeping:along:up:seam:join:), where Track.rings(of:) makes one entry for each point of the section.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift solid index",
-    "digest": "1fa9415bf7002291-3ed262126b2448a2",
+    "digest": "1fa9415bf7002291-d494890dd8eac64c",
     "claim": "safe",
     "reason": "isUsed has one entry for each vertex, and each face of the mesh names only its vertices: solid() is called only in init(raising:from:to:), init(joining:seam:within:) and init(sweeping:along:up:seam:join:), which make each corner from the number of a vertex they put in the same mesh.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift shift arithmetic",
-    "digest": "393f098518afe5bc-4d1565c2fbce922e",
+    "digest": "393f098518afe5bc-9e57015249ae26be",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 1, and floating-point products and sums do not trap.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift shift arithmetic",
-    "digest": "5b168b2da9d4bbc6-4d1565c2fbce922e",
+    "digest": "5b168b2da9d4bbc6-9e57015249ae26be",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 2, and shared is not 0 by the guard at the start of turn.",
     "writer": 10216
   },
   {
     "place": "Sources/Mesh/Mesh.cylinder.swift shift arithmetic",
-    "digest": "27026ba05b19a7bb-4d1565c2fbce922e",
+    "digest": "27026ba05b19a7bb-9e57015249ae26be",
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 65536, which a format too small for it reads as infinity, and floating-point products do not trap.",
     "writer": 10216
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded arithmetic",
+    "digest": "ff8d552c4b373a71-6baed74f1cf3baa9",
+    "claim": "safe",
+    "reason": "Scalar is a BinaryFloatingPoint, by the signature of shaded; its multiplication rounds and never traps, and 8 is exact in every such type.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift vertex index",
+    "digest": "736fb6b5e2c161a1-1bd0b2b1ba126aff",
+    "claim": "safe",
+    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. Every caller in this package hands over an index out of a face of the same mesh or of its leveled one, which has the same vertices.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift normals index",
+    "digest": "94e6c504d2969a99-3ef32dc07f8a18fe",
+    "claim": "safe",
+    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. sums is made with vertices.count elements.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift normals index",
+    "digest": "16d3fe8866cd22ba-3ef32dc07f8a18fe",
+    "claim": "safe",
+    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. smooth comes from normals(per: .vertex), which gives one normal for each vertex.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift disk arithmetic",
+    "digest": "eae4ef169b6a10de-5e6e881156fc34ee",
+    "claim": "safe",
+    "reason": "Scalar is a BinaryFloatingPoint, by the signature of disk; its subtraction rounds and never traps, and 1 is exact in every such type.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift oriented index",
+    "digest": "e8706ae2f6e8fa60-e5a2cd6fdf679a60",
+    "claim": "safe",
+    "reason": "seed comes from faces.indices, and flipped is made with faces.count elements.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift oriented index",
+    "digest": "7007ff7911de4923-e5a2cd6fdf679a60",
+    "claim": "safe",
+    "reason": "pending holds only seeds, from faces.indices, and other.face, which uses() takes from faces.enumerated().",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift oriented index",
+    "digest": "da842623573988c4-e5a2cd6fdf679a60",
+    "claim": "safe",
+    "reason": "pending holds only seeds, from faces.indices, and other.face, which uses() takes from faces.enumerated(); flipped is made with faces.count elements.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift oriented index",
+    "digest": "6be6d5fbfc23c100-e5a2cd6fdf679a60",
+    "claim": "safe",
+    "reason": "uses() takes each face number from faces.enumerated(), and flipped is made with faces.count elements.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift oriented index",
+    "digest": "0c19430277b415cb-e5a2cd6fdf679a60",
+    "claim": "safe",
+    "reason": "uses() takes each face number from faces.enumerated(), and flipped is made with faces.count elements.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift canonical precondition",
+    "digest": "99cc5e62a98cd6dd-9e57015249ae26be",
+    "claim": "safe",
+    "reason": "start comes from indices.indices of an array, so it is never negative.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift canonical precondition",
+    "digest": "39455e702576b1ff-9e57015249ae26be",
+    "claim": "safe",
+    "reason": "start comes from indices.indices of an array, so it is never negative.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift welded index",
+    "digest": "963488c717569452-1c6eee0df4c199b3",
+    "claim": "safe",
+    "reason": "parent starts as Array(vertices.indices) and is only ever given a smaller root, so each value in it is one of its indices; root is called with numbers of vertices alone.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift welded index",
+    "digest": "6b7deea40e79ad9b-1c6eee0df4c199b3",
+    "claim": "safe",
+    "reason": "a and b are results of root, which returns an index of parent.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift welded index",
+    "digest": "133bfe4819e45b19-1c6eee0df4c199b3",
+    "claim": "safe",
+    "reason": "parent is only given the smaller of two roots, so root(index) is at most index; where it is not index itself it is lower, and renamed holds one element for each lower index.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift joined index",
+    "digest": "3b916e5dfe4e0b14-17317caa3ac4d03b",
+    "claim": "safe",
+    "reason": "Reduction.run hands over only corners of its triangles, which its initializer takes from the rings, and rings is made of the vertex indices in the faces of this mesh.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift cleaned index",
+    "digest": "1b43ab0711fd3b8c-16d75a8df1d1eb08",
+    "claim": "safe",
+    "reason": "Cleaning.make numbers each made corner with count, which starts at the number of vertices and grows by one with made; start names a vertex or an earlier made corner, and values holds all of those here.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift cleaned index",
+    "digest": "c4fb67499bdece8f-16d75a8df1d1eb08",
+    "claim": "safe",
+    "reason": "Cleaning.make numbers each made corner with count, which starts at the number of vertices and grows by one with made; end names a vertex or an earlier made corner, and values holds all of those here.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift cleaned index",
+    "digest": "f76bda84ee8fa9ef-16d75a8df1d1eb08",
+    "claim": "safe",
+    "reason": "made.place is a place of a triangle of Cleaning, so an index into places.points; the loop above adds one point for each number of Places, which numbers its points in the order they first appear.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift cleaned index",
+    "digest": "4aa04fd5873fd3ad-16d75a8df1d1eb08",
+    "claim": "safe",
+    "reason": "Cleaning.result lists only corners in use, each a vertex or a made corner numbered by Cleaning.make, and the loop above added one value for each made corner.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "5a13c1c561190962-5d030997076464de",
+    "claim": "safe",
+    "reason": "Each index in a face is below vertices.count: Mesh.init(vertices:faces:) throws indexOutOfBounds otherwise, and init(validated:faces:) is given only indices into the vertices it is given. around is made with vertices.count elements.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "764d59bceac991fb-5d030997076464de",
+    "claim": "safe",
+    "reason": "use.face is a number out of faces.enumerated(), written in the loop that fills around.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "ea3f97c3540643e2-5d030997076464de",
+    "claim": "safe",
+    "reason": "use.face is a number out of faces.enumerated(), and normals has one element for each face: areas() maps the faces.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "e77e1623cc90aee3-5d030997076464de",
+    "claim": "safe",
+    "reason": "use.corner is an offset in the vertices of this face and step is 1 or count - 1, so the sum is not negative and the remainder is below count, which is corners.count.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded arithmetic",
+    "digest": "8b1f1ece37821042-5d030997076464de",
+    "claim": "safe",
+    "reason": "count is the number of vertices of a face that holds the corner use.corner, so it is above 0: the loop that fills around writes a corner only for a vertex the face has.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "a3c3da25af346522-5d030997076464de",
+    "claim": "safe",
+    "reason": "here holds face numbers out of faces.enumerated(), written in the loop that fills around, and normals has one element for each face: areas() maps the faces.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "f6f3ac1e098fe803-5d030997076464de",
+    "claim": "safe",
+    "reason": "earlier comes from across, which is only given positions out of here.enumerated().",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "f6748635a194646b-5d030997076464de",
+    "claim": "safe",
+    "reason": "earlier is a position out of here.enumerated(), and group starts as Array(here.indices) and is only mapped, so it keeps that length.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "0ae9bbdbbe1fc0e3-5d030997076464de",
+    "claim": "safe",
+    "reason": "position comes from here.enumerated(), and group starts as Array(here.indices) and is only mapped, so it keeps that length.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "6720f9e163cb99c4-5d030997076464de",
+    "claim": "safe",
+    "reason": "slot is a value of named, written when sums had that many elements, or sums.count, and then the if above has just added the element.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "d2b813b76feff2ed-5d030997076464de",
+    "claim": "safe",
+    "reason": "use.face is a number out of faces.enumerated(), written in the loop that fills around.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "a31012206f7c2cf1-5d030997076464de",
+    "claim": "safe",
+    "reason": "use.face and use.corner come from faces.enumerated() and face.vertices.enumerated(), and renamed is made by mapping the same faces and their vertices.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift shaded index",
+    "digest": "2b9d00af8ed923ca-5d030997076464de",
+    "claim": "safe",
+    "reason": "use.face and use.corner come from faces.enumerated() and face.vertices.enumerated(), and renamed is made by mapping the same faces and their vertices.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift term index",
+    "digest": "74854fa90609e9ff-d444219094f5ea6a",
+    "claim": "safe",
+    "reason": "Every caller hands over a corner out of the vertices of the same face: normals(per:) from indices.indices, shaded from face.vertices.enumerated().",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift term index",
+    "digest": "5b2672bbd06c7086-d444219094f5ea6a",
+    "claim": "safe",
+    "reason": "corner is an index of indices, by the callers normals(per:) and shaded; the next one is used only where it is not count, and else 0.",
+    "writer": 9906
+  },
+  {
+    "place": "Sources/Mesh/Mesh.swift term index",
+    "digest": "678307c9941eecea-d444219094f5ea6a",
+    "claim": "safe",
+    "reason": "corner is an index of indices, by the callers normals(per:) and shaded; the one before is used only where corner is not 0, and else the last.",
+    "writer": 9906
   },
   {
     "place": "Sources/Mesh/Mesh.Contact.swift corner index",

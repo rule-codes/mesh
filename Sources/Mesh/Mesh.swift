@@ -39,7 +39,7 @@ extension Mesh {
     public func polygon(at face: Index<Polygon<Index<Vertex>>>) throws(Error) -> Polygon<Vertex> {
         let number = Int(bitPattern: face)
         guard number >= 0, number < faces.count else { throw .indexOutOfBounds }
-        return faces[number].map(self.vertex)
+        return faces[number].map { vertex($0) }
     }
 
     @inlinable
@@ -549,16 +549,12 @@ extension Mesh {
         var disk = Self(columns: cells, rows: cells) { column, row in
             Point(x: half * parameter(column), y: half * parameter(row))
         }
-        let sides: [(Scalar) -> (x: Scalar, y: Scalar)] = [
-            { t in (half, -(half * t)) },
-            { t in (half * t, half) },
-            { t in (-half, half * t) },
-            { t in (-(half * t), -half) },
-        ]
+        let sides: [(x: Scalar, y: Scalar)] = [(1, 0), (0, 1), (-1, 0), (0, -1)]
         for side in sides {
             disk = disk.appending(
                 Self(columns: cells, rows: cells) { column, row in
-                    let (x, y) = side(parameter(column))
+                    let along = half * parameter(column)
+                    let (x, y) = (side.x * half + side.y * along, side.y * half - side.x * along)
                     let share = Scalar(Int(bitPattern: row)) / Scalar(count)
                     let scale = radius / (x * x + y * y).squareRoot()
                     let rest = 1 - share
@@ -769,8 +765,8 @@ extension Mesh {
         within limit: Scalar
     ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
         guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
-        let sorted = Set(outline.flatMap { [$0.start, $0.end] })
-            .map { (number: Int(bitPattern: $0), place: vertex($0)) }
+        let sorted = Set(outline.flatMap { [Int(bitPattern: $0.start), Int(bitPattern: $0.end)] })
+            .map { (number: $0, place: vertex(Self.index($0))) }
             .sorted { ($0.place.x, $0.number) < ($1.place.x, $1.number) }
         var parent = Array(vertices.indices)
         func root(_ index: Int) -> Int {
@@ -966,7 +962,7 @@ extension Mesh {
                 continue
             }
             var group = Array(here.indices)
-            var across: [Int: [(position: Int, normal: Vector<3, Scalar>)]] = [:]
+            var across: [Int: [Int]] = [:]
             for (position, use) in here.enumerated() {
                 let corners = faces[use.face].vertices
                 let normal = normals[use.face]
@@ -974,11 +970,11 @@ extension Mesh {
                 for step in [1, count - 1] {
                     let other = Int(bitPattern: corners[(use.corner &+ step) % count])
                     for earlier in across[other, default: []]
-                    where earlier.normal.dot(normal) >= least {
-                        let (from, to) = (group[earlier.position], group[position])
+                    where normals[here[earlier].face].dot(normal) >= least {
+                        let (from, to) = (group[earlier], group[position])
                         group = group.map { $0 == to ? from : $0 }
                     }
-                    across[other, default: []].append((position, normal))
+                    across[other, default: []].append(position)
                 }
             }
             var named: [Int: Int] = [:]

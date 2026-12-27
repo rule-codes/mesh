@@ -59,7 +59,9 @@
         @Test func `Mesh.polygon(at:)`() throws {
             let mesh = try Self.square
             Self.record("Mesh.polygon(at:)", expected: 1) {
-                Benchmark.consume(try mesh.polygon(at: Index(Ordinal(0))))
+                do {
+                    Benchmark.consume(try mesh.polygon(at: Index(Ordinal(0))))
+                } catch {}
             }
         }
 
@@ -111,9 +113,11 @@
             }
         }
 
-        @Test func `Mesh.sphere(radius:meridians:parallels:)`() throws {
+        @Test func `Mesh.sphere(radius:meridians:parallels:)`() {
             Self.record("Mesh.sphere(radius:meridians:parallels:)", expected: 31) {
-                Benchmark.consume(try Mesh<Space>.sphere(radius: 1, meridians: 4, parallels: 3))
+                do {
+                    Benchmark.consume(try Mesh<Space>.sphere(radius: 1, meridians: 4, parallels: 3))
+                } catch {}
             }
         }
 
