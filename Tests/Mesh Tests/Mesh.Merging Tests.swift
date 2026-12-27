@@ -43,6 +43,13 @@ extension `Mesh.Merging Tests` {
     }
 
     @Test
+    func `three faces along one edge stay apart, also where the last runs the same way as the first`() throws {
+        let places = [(0.0, 0.0, 0.0), (1, 0, 0), (0, 1, 0), (0, -1, 0), (1, 1, 0)]
+        let faces = [[0, 1, 2], [1, 0, 3], [0, 1, 4]]
+        #expect(try Self.joined(places, faces) == faces)
+    }
+
+    @Test
     func `two faces that run along an edge the same way stay apart`() throws {
         let places = [(0.0, 0.0, 0.0), (1, 0, 0), (0, 1, 0), (1, 1, 0)]
         let faces = [[0, 1, 2], [0, 1, 3]]

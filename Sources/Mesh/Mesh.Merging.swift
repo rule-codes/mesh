@@ -129,6 +129,7 @@ extension Mesh<SIMD3<Double>>.Merging {
 
     @usableFromInline var rings: Mesh<SIMD3<Double>>.Rings {
         var rings = Mesh<SIMD3<Double>>.Rings()
+        rings.reserve(faces: loops.count, corners: corners.count)
         for loop in loops where !loop.isEmpty {
             for slot in loop { rings.corners.append(corner(slot)) }
             rings.close()
