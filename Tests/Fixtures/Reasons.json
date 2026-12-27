@@ -292,5 +292,19 @@
     "claim": "safe",
     "reason": "The literal is made by init(integerLiteral:) of a BinaryFloatingPoint, which rounds and never overflows; the literal of this line is 65536, which a format too small for it reads as infinity, and floating-point products do not trap.",
     "writer": 10216
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Contact.swift corner index",
+    "digest": "4bb922dcafd3288c-4e3871cbbaa8154b",
+    "claim": "safe",
+    "reason": "points holds one place for each vertex of the mesh and index comes out of its faces: init maps mesh.vertices to points and reads mesh.faces; placed(at:) hands recut its own faces and moved(by:) gives it one moved point for each vertex; leveled() hands outline corners of its faces and points mapped from vertices. Mesh.init(vertices:faces:) throws indexOutOfBounds for an index past the vertices. cuts and bridged hand back only indices they were given.",
+    "writer": 10219
+  },
+  {
+    "place": "Sources/Mesh/Mesh.Fill.swift corner index",
+    "digest": "c185c4df71d3e6a9-2f6c1aebb0c1488d",
+    "claim": "safe",
+    "reason": "place is a position of the same ring: ears(of:) makes each Tip in its loop over ring.indices, with the places before and after taken modulo ring.count, and later only copies before, here and after from one Tip to another. ring is a let of that call and never changes.",
+    "writer": 10219
   }
 ]
