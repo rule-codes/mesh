@@ -40,11 +40,22 @@
         func `the space around a solid is never kept, also where it reaches into a notch`() throws {
             let solid = try `Mesh Tests`.prism([(0, 0), (9, 0), (9, 8), (6, 8), (6, 1), (3, 1), (3, 8), (0, 8)], height: 8)
             for solid in [solid, solid.map { Space(x: $0.y, y: $0.z, z: $0.x) }] {
-                let cells = try Self.kept(solid) { _ in true }.cells
+                let (cells, doubt) = try Self.kept(solid) { _ in true }
                 #expect(!cells.isEmpty)
                 #expect(cells.allSatisfy(Self.isOneSided))
+                #expect(doubt > 0)
             }
             #expect(try Self.kept(solid) { _ in false }.cells.allSatisfy { $0.above.x == 0 && $0.below.x == 0 })
+        }
+
+        @Test
+        func `the space around a cone is never kept, also where it reaches deep into its foot`() throws {
+            let points = [(0, 2, 0), (0, -2, 2), (0, -2, -2), (4, -0.6, 0), (6, -0.6, 0)] as [(Double, Double, Double)]
+            let solid = try `Mesh Tests`.mesh(
+                points.map { Space(x: $0.0, y: $0.1, z: $0.2) },
+                [[1, 0, 3], [2, 1, 3], [0, 2, 3], [0, 1, 4], [1, 2, 4], [2, 0, 4]]
+            )
+            #expect(try Self.kept(solid) { _ in true }.cells.allSatisfy(Self.isOneSided))
         }
 
         @Test
@@ -71,7 +82,7 @@
 
         @Test
         func `the search stops where its caller says so`() throws {
-            #expect(throws: Stopped.self) { try Self.kept(Self.spike(1), check: { throw Stopped() }) { _ in true } }
+            #expect(throws: Stopped.self) { try Self.kept(Self.spike(1), check: { throw Stopped() }, isKept: { _ in true }) }
         }
     }
 #endif

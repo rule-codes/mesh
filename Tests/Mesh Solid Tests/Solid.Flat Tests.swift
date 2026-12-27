@@ -109,8 +109,8 @@
         @Test
         func `points that round to one place are still told apart by their order`() {
             let flat = Solid.Flat(facing: Place(0, 0, 1), through: Self.site(0, 0, 0))
-            func site(_ x: Integer, _ y: Integer) -> Solid.Site { Solid.Site(Solid.Homogeneous(x: x, y: y, z: .zero, w: .one), scale: 60) }
-            let one = Integer(1) << 60
+            func site(_ x: Integer, _ y: Integer) -> Solid.Site { Solid.Site(Solid.Homogeneous(x: x, y: y, z: .zero, w: .one), scale: 150) }
+            let one = Integer(1) << 150
             let (first, higher, farther) = (site(one, one), site(one, one + .one), site(one + .one, one))
             #expect(first.near == higher.near && first.near == farther.near)
             #expect(!first.isSame(as: higher) && first.isSame(as: site(one, one)))

@@ -157,7 +157,7 @@
                 if way.magnitude > bound { return way > 0 ? 1 : -1 }
                 let (first, second) = (a.point, b.point)
                 guard first.w == second.w else { return (second[axis] * first.w - first[axis] * second.w).direction }
-                return first[axis] == second[axis] ? 0 : (second[axis] - first[axis]).direction
+                return (second[axis] - first[axis]).direction
             }
         }
     }
