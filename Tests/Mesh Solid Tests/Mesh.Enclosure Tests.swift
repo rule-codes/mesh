@@ -42,6 +42,23 @@
             #expect(try Mesh.Enclosure(inner.reversed).windings(around: middle) == -1)
         }
 
+        @Test(arguments: [0x1p1022, 0x1p300, 0x1p-300, 0x1p-1040] as [Double])
+        func `a solid of any size holds the points within it`(size: Double) throws {
+            let ball = Self.ball(0, 0, 0, radius: 1)
+            let enclosure = try Mesh.Enclosure(ball.map { Space(x: $0.x * size, y: $0.y * size, z: $0.z * size) })
+            for place in [-1.5, -0.5, 0.25, 0.5, 1.25] {
+                #expect(enclosure.contains(Space(x: place * size, y: 0, z: 0)) == (abs(place) < 1))
+                #expect(enclosure.contains(Space(x: 0, y: place * size, z: 0)) == (abs(place) < 1))
+            }
+            #expect(!enclosure.contains(Space(x: -.infinity, y: 0, z: 0)))
+        }
+
+        @Test
+        func `a surface without faces holds no point`() throws {
+            let enclosure = try Mesh.Enclosure(Mesh<Space>.empty)
+            for x in [0, -.infinity, .infinity, .nan] as [Double] { #expect(enclosure.windings(around: Space(x: x, y: 0, z: 0)) == 0) }
+        }
+
         @Test
         func `the position of a vertex with values is the caller's to give, and it is finite`() throws {
             let ball = Self.ball(1, 2, 3, radius: 0.5)

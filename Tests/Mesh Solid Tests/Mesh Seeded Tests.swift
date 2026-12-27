@@ -131,6 +131,17 @@
             }
         }
 
+        @Test(arguments: 0..<4)
+        func `a division that its caller cancels stops with an error`(calls: Int) throws {
+            var left = calls
+            #expect(throws: Mesh<Space>.Error.cancelled) {
+                try Self.cube(0, 0, 0).divided(by: Self.cube(0.5, 0.5, 0.5)) {
+                    left -= 1
+                    return left < 0
+                }
+            }
+        }
+
         @Test
         func `a cut that its caller cancels stops with an error`() throws {
             let plane = try Plane(point: Space(x: 0.1, y: 0, z: 0), normal: Vector(x: 1, y: 0.2, z: 0.1))
