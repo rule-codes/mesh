@@ -8,9 +8,28 @@ extension Mesh<SIMD3<Double>>.Cleaning {
 }
 
 extension Mesh<SIMD3<Double>>.Cleaning.Triangle {
-    func side(at place: Int) -> Int? { places.x == place ? 0 : places.y == place ? 1 : places.z == place ? 2 : nil }
+    var turned: Self {
+        Self(places: SIMD3(places.y, places.z, places.x), corners: SIMD3(corners.y, corners.z, corners.x), face: face, isAlive: isAlive)
+    }
 
-    func side(from start: Int, to end: Int) -> Int? {
-        (0..<3).first { places[$0] == start && places[($0 + 1) % 3] == end }
+    func corner(at place: Int) -> Int? {
+        places.x == place ? corners.x : places.y == place ? corners.y : places.z == place ? corners.z : nil
+    }
+
+    func turned(from start: Int, to end: Int) -> Self? {
+        if places.x == start { return places.y == end ? self : nil }
+        if places.y == start { return places.z == end ? turned : nil }
+        return places.z == start && places.x == end ? turned.turned : nil
+    }
+
+    func has(_ corner: Int) -> Bool { corners.x == corner || corners.y == corner || corners.z == corner }
+
+    func moved(from gone: Int, to kept: Int, corner: Int) -> Self {
+        let (x, y, z) = (places.x == gone, places.y == gone, places.z == gone)
+        return Self(
+            places: SIMD3(x ? kept : places.x, y ? kept : places.y, z ? kept : places.z),
+            corners: SIMD3(x ? corner : corners.x, y ? corner : corners.y, z ? corner : corners.z),
+            face: face
+        )
     }
 }
