@@ -67,6 +67,72 @@
             #expect(Set(result.vertices) == Set(one.vertices))
         }
 
+        static func slanted(_ corners: [(Double, Double, Double)]) throws -> Mesh<Space> {
+            try mesh(
+                corners.map { Point(x: $0.0, y: $0.1, z: $0.2) },
+                [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]]
+            )
+        }
+
+        static func prism(_ outline: [(Double, Double)], from lower: Double, to upper: Double) throws -> Mesh<Space> {
+            let count = outline.count
+            return try mesh(
+                outline.map { Point(x: $0.0, y: $0.1, z: lower) } + outline.map { Point(x: $0.0, y: $0.1, z: upper) },
+                [Array((0..<count).reversed()), Array(count..<(2 * count))]
+                    + (0..<count).map { [$0, ($0 + 1) % count, count + ($0 + 1) % count, count + $0] }
+            )
+        }
+
+        @Test
+        func `a tolerance changes nothing where slanted faces already lie in one plane`() throws {
+            let one = try Self.slanted([(2, 1, -4), (4, 1, -8), (2, 2, -4), (4, 2, -8), (2, 5, -2), (4, 5, -6), (2, 6, -2), (4, 6, -6)])
+            let other = try Self.slanted([(1, 1, 0), (3, 1, -4), (1, 3, 0), (3, 3, -4), (1, 1, 3), (3, 1, -1), (1, 3, 3), (3, 3, -1)])
+            #expect(try one.combined(with: other, by: .union, within: 1e-9) == one.combined(with: other, by: .union))
+        }
+
+        @Test
+        func `a face of four corners that has no neighbour in its plane keeps its fold`() throws {
+            let rise = 0.0625
+            let low = Self.box(0, 0, 0, 4, 4, 4)
+            let folded = low.map { $0.x == 4 && $0.y == 4 && $0.z == 4 ? Space(x: 4, y: 4, z: 4 + rise) : $0 }
+            let union = try folded.combined(with: Self.box(1, 1, 2, 2, 2, 4), by: .union, within: 0.125)
+            let heights = union.vertices.filter { $0.x == 1 && $0.y == 3 && $0.z < 5 }.map { ($0.z - 4) / rise }
+            #expect(heights == [0.25])
+        }
+
+        @Test
+        func `a face turned by sixty degrees is not put in the plane of its neighbour`() throws {
+            let long = try Self.prism([(-8, 0), (0, 0), (0, 8), (-1.7320508075688774 / 32, 8.03125), (-8, 8.03125)], from: 0, to: 4)
+            let tool = try Self.prism([(-0.875, 7.25), (1, 7.5), (1.125, 9.25), (-0.5, 9.875)], from: 1, to: 3)
+            let shared = try long.combined(with: tool, by: .intersection, within: 0.0625)
+            #expect(shared.vertices.contains { $0.x > -0.05 && $0.x < 0 })
+        }
+
+        @Test
+        func `a corner put in a plane that leans equally along two axes moves along the first`() throws {
+            let rise = 0x1p-7
+            let lean = try Self.slanted([
+                (4, 1, 3), (6 + rise, 1, 5 - rise), (7, 4, 3), (9, 4, 5), (4, 0, 4), (6, 0, 6), (7, 3, 4), (9, 3, 6),
+            ])
+            let wall = try Self.slanted([
+                (0, -2, 2), (1, -2, 1), (-2, 0, 2), (-1, 0, 1), (0, -5, 5), (1, -5, 4), (-2, -3, 5), (-1, -3, 4),
+            ])
+            let union = try lean.combined(with: wall, by: .union, within: 0.125)
+            let place = Space(x: 6.483660130718954, y: 1.4901960784313726, z: 4.993464052287582)
+            #expect(union.vertices.contains { $0.distance(to: place) < 1e-9 })
+        }
+
+        @Test
+        func `a face without area takes no part in putting faces into planes`() throws {
+            let corners: [Space] = [
+                Point(x: 0, y: 0, z: 0), Point(x: 4, y: 0, z: 0), Point(x: 0, y: 4, z: 0), Point(x: 0, y: 0, z: 4), Point(x: 2, y: 0, z: 0),
+            ]
+            let whole = try Self.mesh(corners, [[0, 2, 1], [0, 4, 1, 3], [0, 1, 4], [0, 3, 2], [1, 2, 3]])
+            let part = try whole.combined(with: Self.box(-1, -1, 1, 8, 8, 8), by: .difference, within: 1e-9)
+            #expect(Self.isBalanced(part))
+            #expect(Self.isNear(Self.enclosed(part), (64 - 27) / 6.0))
+        }
+
         @Test
         func `a tolerance is not negative and is finite`() {
             for limit in [-1, .infinity, .nan] {
