@@ -3,6 +3,7 @@ extension Mesh where Vertex == SIMD3<Double> {
     struct Cleaning {
         let limit: Double
         let places: Places
+        private let passes: Int
         private(set) var triangles: [Triangle] = []
         @usableFromInline private(set) var made: [Made] = []
         private var around: [[Int]]
@@ -17,9 +18,10 @@ extension Mesh where Vertex == SIMD3<Double> {
 
 extension Mesh<SIMD3<Double>>.Cleaning {
     @usableFromInline
-    init(_ rings: Mesh<SIMD3<Double>>.Rings, at places: Mesh<SIMD3<Double>>.Places, within limit: Double) {
+    init(_ rings: Mesh<SIMD3<Double>>.Rings, at places: Mesh<SIMD3<Double>>.Places, within limit: Double, maximum passes: Int) {
         self.places = places
         self.limit = limit
+        self.passes = passes
         self.around = Array(repeating: [], count: places.points.count)
         self.source = rings
         self.isWhole = Array(repeating: true, count: rings.count)
@@ -138,8 +140,8 @@ extension Mesh<SIMD3<Double>>.Cleaning {
     mutating func finishes() -> Bool { runs() && unfolds() }
 
     mutating func runs() -> Bool {
-        for _ in 0..<(16 * triangles.count + 64) {
-            guard let (number, shortest, level) = nextThin() else { break }
+        for pass in 0..<(16 * triangles.count + 64) {
+            guard pass < passes, let (number, shortest, level) = nextThin() else { break }
             let least = distance(shortest.x, shortest.y)
             if least >= limit, isDivisible(level.places, least) {
                 split(number, level)

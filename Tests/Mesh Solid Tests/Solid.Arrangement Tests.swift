@@ -43,6 +43,27 @@
         }
 
         @Test
+        func `the weights of a corner give its place back, also on a facet far smaller than the solid`() throws {
+            for size in [0.25, 0x1p-22] {
+                let small = Self.box(-size / 2, 0.25, 0.25, size, size, size)
+                func placed(_ blend: Mesh<Space>.Blend<Double>) -> (place: SIMD3<Double>, position: SIMD3<Double>) {
+                    let place = zip(blend.corners, blend.weights).reduce(SIMD3<Double>()) { sum, corner in
+                        sum + SIMD3(corner.0.x, corner.0.y, corner.0.z) * corner.1
+                    }
+                    return (place, SIMD3(blend.position.x, blend.position.y, blend.position.z))
+                }
+                let union = try Self.cube(0, 0, 0).combined(with: small, by: .union, position: { $0 }, vertex: placed)
+                #expect(!union.vertices.isEmpty)
+                #expect(
+                    union.vertices.allSatisfy { vertex in
+                        let gap = vertex.place - vertex.position
+                        return Swift.max(abs(gap.x), abs(gap.y), abs(gap.z)) < 0x1p-50
+                    }
+                )
+            }
+        }
+
+        @Test
         func `a caller can stop the arrangement at each facet, at each plane and while cells are wound`() throws {
             let operands = [Self.cube(0, 0, 0), Self.cube(0.5, 0.5, 0.5)].map { solid in Solid.Operand(solid) { $0 } }
             var work = try Solid.Work(operands)

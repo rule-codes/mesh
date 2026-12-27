@@ -170,6 +170,16 @@ extension `Mesh Solids Tests` {
     }
 
     @Test
+    func `A flat mesh without faces, or with three faces on one edge, bounds no solid when raised`() throws {
+        #expect(throws: Mesh<Space>.Error.withoutExtent) { try Mesh(raising: Mesh<Plane>.empty, from: 0, to: 1) }
+        let fan = try Mesh<Plane>(
+            vertices: [Point(x: 0, y: 0), Point(x: 1, y: 0), Point(x: 0, y: 1), Point(x: 1, y: 1), Point(x: 0.5, y: 2)],
+            faces: [Polygon(0, 1, 2), Polygon(0, 1, 3), Polygon(0, 1, 4)]
+        )
+        #expect(throws: Mesh<Space>.Error.branchingEdge) { try Mesh(raising: fan, from: 0, to: 1) }
+    }
+
+    @Test
     func `A disk raised is a closed solid without unused points`() throws {
         let disk = Mesh<Plane>.disk(radius: 1, cells: 3)
         let solid = try Mesh(raising: disk, from: 0, to: 2)

@@ -16,11 +16,12 @@
         public init(_ mesh: Mesh<Vertex>, position: (Vertex) -> Point<3, Scalar>) throws(Mesh<Vertex>.Error) {
             let places = mesh.vertices.map { position($0).coordinates }
             guard places.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { throw .nonfinite }
-            let largest = places.reduce(0) { Swift.max($0, $1.x.magnitude, $1.y.magnitude, $1.z.magnitude) }
+            let largest = places.reduce(0) { Swift.max(Swift.max($0, $1.x.magnitude), Swift.max($1.y.magnitude, $1.z.magnitude)) }
             let far = Scalar.greatestFiniteMagnitude.squareRoot().squareRoot().squareRoot()
             let isFar = largest > far || largest * far < 1
             let scale = isFar ? Swift.min(1 / largest.binade, Scalar.greatestFiniteMagnitude.binade) : nil
-            let rings = mesh.faces.map { face in face.vertices.map { Self.scaled(places[Int(bitPattern: $0)], by: scale) } }
+            let near = isFar ? places.map { Self.scaled($0, by: scale) } : places
+            let rings = mesh.faces.map { face in face.vertices.map { near[Int(bitPattern: $0)] } }
             self.rings = rings
             self.hierarchy = Bounding.Hierarchy(rings.map(Self.box))
             self.scale = scale

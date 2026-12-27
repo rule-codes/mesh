@@ -891,10 +891,20 @@ extension Mesh {
         position: (Vertex) -> Point<3, Scalar>,
         vertex: (_ start: Vertex, _ end: Vertex, _ share: Scalar, _ position: Point<3, Scalar>) -> Vertex
     ) throws(Error) -> Self {
+        try cleaned(within: limit, maximum: .max, position: position, vertex: vertex)
+    }
+
+    @inlinable
+    package func cleaned<Scalar: BinaryFloatingPoint>(
+        within limit: Scalar,
+        maximum passes: Int,
+        position: (Vertex) -> Point<3, Scalar>,
+        vertex: (_ start: Vertex, _ end: Vertex, _ share: Scalar, _ position: Point<3, Scalar>) -> Vertex
+    ) throws(Error) -> Self {
         guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
         let places = places(position)
         guard places.areFinite else { throw .nonfinite }
-        var cleaning = Mesh<SIMD3<Double>>.Cleaning(rings, at: places, within: Double(limit))
+        var cleaning = Mesh<SIMD3<Double>>.Cleaning(rings, at: places, within: Double(limit), maximum: passes)
         guard cleaning.finishes() else { throw .uncleanable }
         var values = vertices
         if !cleaning.made.isEmpty {

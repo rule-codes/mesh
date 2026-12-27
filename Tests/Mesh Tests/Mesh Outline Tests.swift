@@ -239,6 +239,31 @@ extension `Mesh Tests`.Outline {
     }
 
     @Test
+    func `An outline that goes out and comes back the same way has no inside`() {
+        let ends: [Plane] = [Point(x: 0, y: 0), Point(x: 1, y: 0)]
+        #expect(throws: Mesh<Plane>.Error.outlineNotStarShaped) {
+            try Mesh(inside: [Bezier(start: ends[0], end: ends[1]), Bezier(start: ends[1], end: ends[0])], around: ends[0], cells: 2)
+        }
+    }
+
+    @Test
+    func `A star whose points are too sharp for its cells is refused, and a blunt one is not`() throws {
+        func star(inner: Double) -> [Bezier<Plane>] {
+            let quarter: [(Double, Double, Double)] = [(1, 0, 1), (2, 1, inner), (1, 1, 0.75), (1, 2, inner)]
+            let corners = (0..<4).flatMap { turn in
+                quarter.map { x, y, size -> Plane in
+                    let (x, y) = turn % 2 == 0 ? (x * size, y * size) : (-y * size, x * size)
+                    return turn < 2 ? Point(x: x, y: y) : Point(x: -x, y: -y)
+                }
+            }
+            return corners.indices.map { Bezier(start: corners[$0], end: corners[($0 + 1) % corners.count]) }
+        }
+        let centre: Plane = Point(x: 0, y: 0)
+        #expect(throws: Mesh<Plane>.Error.folded) { try Mesh(inside: star(inner: 0.0625), around: centre, cells: 4) }
+        #expect(try Mesh(inside: star(inner: 0.375), around: centre, cells: 4).faces == Mesh.disk(radius: 1, cells: 4).faces)
+    }
+
+    @Test
     func `An outline with a gap, none, or not seen whole from its centre is refused`() {
         let square: [Plane] = [Point(x: 0, y: 0), Point(x: 1, y: 0), Point(x: 1, y: 1), Point(x: 0, y: 1)]
         let open = (0..<3).map { Bezier(start: square[$0], end: square[$0 + 1]) }

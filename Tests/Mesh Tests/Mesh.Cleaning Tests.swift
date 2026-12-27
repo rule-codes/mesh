@@ -27,6 +27,16 @@ extension `Mesh.Cleaning Tests` {
     }
 
     @Test
+    func `cleaning that needs more passes than it is given is refused`() throws {
+        let needle = try Self.tetrahedron(split: 0.5, off: 1e-12)
+        func cleaned(maximum passes: Int) throws -> Mesh<Space> {
+            try needle.cleaned(within: 1e-8, maximum: passes, position: { $0 }, vertex: { $3 })
+        }
+        #expect(throws: Mesh<Space>.Error.uncleanable) { try cleaned(maximum: 1) }
+        #expect(try cleaned(maximum: 2).faces.count == 6)
+    }
+
+    @Test
     func `four corners almost on one line, thin whichever way they are divided, are cleaned`() throws {
         let ring = [(-4e-9, -17e-9), (-18e-9, -11e-9), (-14e-9, -1e-9), (1 - 17e-9, 18e-9), (1 - 18e-9, -5e-9)]
         let vertices = [0.0, 1].flatMap { z in ring.map { Space(x: $0.0, y: $0.1, z: z) } }

@@ -102,8 +102,9 @@
         }
 
         private func corner(of line: Solid.Incidences, at flat: Int) -> SIMD3<Int>? {
-            guard let number = line.line, let carrier = line.planes.first(where: { $0 != flat }) else { return nil }
-            return SIMD3(carrier, flat, -1 - number)
+            line.line.flatMap { number in
+                line.planes.first { $0 != flat }.map { SIMD3($0, flat, -1 - number) }
+            }
         }
 
         private func corner(of line: Solid.Incidences, _ other: Solid.Incidences, on flat: Solid.Flat) -> SIMD3<Int>? {
@@ -147,11 +148,9 @@
             let (a, b, c) = (sites.at(corners.x), sites.at(corners.y), sites.at(corners.z))
             let carrier =
                 if let known, known.holds(a), known.holds(b), known.holds(c) { known } else { Solid.Flat.through(a, b, c, scale: scale) }
-            guard let carrier else { return false }
+            guard let carrier, case let turn = carrier.turn(a, b, c), turn != 0 else { return false }
             let flat = planes.number(of: carrier)
             if flat == sheets.count { sheets.append(Solid.Sheet()) }
-            let turn = planes.flats.at(flat).turn(a, b, c)
-            guard turn != 0 else { return false }
             let isUp = turn > 0
             let ring = isUp ? corners : SIMD3(corners.x, corners.z, corners.y)
             let own = SIMD3(

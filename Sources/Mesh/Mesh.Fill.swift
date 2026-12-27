@@ -207,7 +207,9 @@ extension Mesh.Fill {
         var ring = outline
         var pending = holes.compactMap { hole in
             hole.max { $0.point.x < $1.point.x }.map { first in
-                let loop = Array(hole.drop { $0.point.x < first.point.x }) + hole.prefix { $0.point.x < first.point.x }
+                let before: ArraySlice<Corner> = hole.prefix { $0.point.x < first.point.x }
+                let after: ArraySlice<Corner> = hole.drop { $0.point.x < first.point.x }
+                let loop = Array(after + before)
                 return (first: first, loop: loop, edges: Self.edges(loop))
             }
         }
@@ -215,26 +217,32 @@ extension Mesh.Fill {
         while let (first, hole, rim) = pending.popLast() {
             let from = first.point
             let edges = Self.edges(ring)
-            let walls = pending.reduce(into: edges + rim) { $0 += $1.edges }
-            let near = zip(edges.suffix(1) + edges.dropLast(), edges).enumerated()
-                .map { offset, sides in
-                    let (previous, here, next) = (sides.0.start.point, sides.1.start.point, sides.1.end.point)
-                    return (offset: offset, previous: previous, here: here, next: next, distance: here.distance(to: from))
+            func isClear(_ walls: [Edge], to: Plane) -> Bool {
+                walls.allSatisfy { wall in
+                    let (a, b) = (wall.start.point, wall.end.point)
+                    return a == from || b == from || a == to || b == to || !Self.meet(from, to, a, b)
                 }
-                .sorted { $0.distance < $1.distance }
+            }
+            var near: [(offset: Int, previous: Plane, here: Plane, next: Plane, distance: Scalar)] = []
+            near.reserveCapacity(edges.count)
+            for (offset, sides) in zip(edges.suffix(1) + edges.dropLast(), edges).enumerated() {
+                let (previous, here, next) = (sides.0.start.point, sides.1.start.point, sides.1.end.point)
+                near.append((offset, previous, here, next, here.distance(to: from)))
+            }
+            near.sort { $0.distance < $1.distance }
             let found = near.first { _, previous, to, next, _ in
                 Self.opens(previous, to, next, toward: from)
-                    && walls.allSatisfy { wall in
-                        let (a, b) = (wall.start.point, wall.end.point)
-                        return a == from || b == from || a == to || b == to || !Self.meet(from, to, a, b)
-                    }
+                    && isClear(edges, to: to) && isClear(rim, to: to) && pending.allSatisfy { isClear($0.edges, to: to) }
             }
             guard let found else { return nil }
             var joined: [Corner] = []
             joined.reserveCapacity(ring.count + hole.count + 2)
             for (place, corner) in ring.enumerated() {
                 joined.append(corner)
-                if place == found.offset { joined += hole + [first, corner] }
+                guard place == found.offset else { continue }
+                joined += hole
+                joined.append(first)
+                joined.append(corner)
             }
             ring = joined
         }
