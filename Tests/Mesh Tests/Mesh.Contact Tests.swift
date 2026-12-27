@@ -30,7 +30,6 @@ extension `Mesh.Contact Tests` {
     static let block: [Corner] = [(0, 0, 0), (4, 0, 0), (0, 4, 0), (0, 0, 4)]
 
     static func touches(_ other: [Corner]) throws -> Bool {
-        let turns: [(Corner) -> Corner] = [{ $0 }, { ($0.1, $0.2, $0.0) }, { ($0.2, $0.0, $0.1) }]
         let found = try turns.flatMap { turn in
             try [(block, other), (other, block)].map { first, second in
                 try isCrossing(
@@ -88,5 +87,65 @@ extension `Mesh.Contact Tests` {
         #expect(try Self.isCrossing(Self.mesh(Self.block + through, join)))
         let below: [Corner] = [(-4, 0, -1), (0, -4, -1), (5, 5, -1)]
         #expect(try !Self.isCrossing(Self.mesh(Self.block + below, join)))
+    }
+    static var turns: [(Corner) -> Corner] { [{ $0 }, { ($0.1, $0.2, $0.0) }, { ($0.2, $0.0, $0.1) }] }
+
+    @Test
+    func `A solid folded flat onto itself crosses itself, whichever corners meet`() throws {
+        for turn in Self.turns {
+            #expect(try Self.isCrossing(Self.mesh([(0, 0, 1), (0, 2, 0), (0, 2, 1)].map(turn), [[0, 1, 2], [0, 2, 1]])))
+            #expect(try Self.isCrossing(Self.mesh([(2, 2, 0), (1, 1, 0), (1, 2, 2)].map(turn), [[0, 1, 2], [0, 2, 1]])))
+            for corners: [Corner] in [
+                [(2, 0, 1), (1, 2, 1), (0, 1, 0), (1, 2, 1)],
+                [(1, 0, 2), (1, 1, 2), (1, 2, 1), (1, 2, 1)],
+                [(2, 1, 1), (1, 0, 1), (2, 0, 0), (2, 1, 1)],
+            ] { #expect(try Self.isCrossing(Self.mesh(corners.map(turn), Self.faces))) }
+            let double: [Corner] = [(0, 2, 1), (1, 1, 0), (2, 1, 0), (1, 1, 0), (2, 1, 0)]
+            let sides = [[0, 1, 3], [1, 2, 3], [2, 0, 3], [1, 0, 4], [2, 1, 4], [0, 2, 4]]
+            #expect(try Self.isCrossing(Self.mesh(double.map(turn), sides)))
+        }
+    }
+
+    @Test
+    func `A solid without area touches nothing, and a corner in a straight side is no fold`() throws {
+        #expect(try !Self.isCrossing(Self.mesh([(1, 2, 0), (2, 1, 2), (1, 2, 0)], [[0, 1, 2], [0, 2, 1]])))
+        let split = [[0, 4, 1, 3], [1, 4, 0, 2], [0, 3, 2], [1, 2, 3]]
+        #expect(try !Self.isCrossing(Self.mesh(Self.block + [(2, 0, 0)], split)))
+    }
+
+    @Test
+    func `A solid touches a face with a notch in the face, and not in the notch`() throws {
+        let cone: [Corner] = [(0, 0, 0), (4, 2, 0), (8, 0, 0), (4, 8, 0), (4, 4, 4)]
+        let sides = [[0, 3, 2, 1], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]] + Self.faces.map { face in face.map { $0 + 5 } }
+        for turn in Self.turns {
+            for (y, isTouching) in [(4.0, true), (1, false)] {
+                let spike: [Corner] = [(3.9, y, -4), (4.1, y, -4), (4, y + 0.2, -4), (4, y, 1)]
+                #expect(try Self.isCrossing(Self.mesh((cone + spike).map(turn), sides)) == isTouching)
+            }
+        }
+    }
+
+    @Test
+    func `A corner touches a slanted face up to sixteen steps of the solid's size, that far included`() throws {
+        func isTouching(_ steps: Double) throws -> Bool {
+            let wedge: [Corner] = [(0, 0, 0), (8, 0, 0), (0, 8, -6), (0, 0, -8)]
+            let above: [Corner] = [(2, 4, -3 + steps * 0x1p-52), (3, 6, 8), (1, 6, 8), (2, 7, 8)]
+            let lower = [[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]]
+            return try Self.isCrossing(Self.mesh(wedge + above, lower + [[4, 5, 6], [4, 7, 5], [4, 6, 7], [5, 7, 6]]))
+        }
+        #expect(try isTouching(0) && isTouching(159))
+        #expect(try !isTouching(163) && !isTouching(400))
+    }
+
+    @Test
+    func `A search among few faces asks once whether it is cancelled, and stops then`() throws {
+        let solid = try Self.mesh(Self.block, Self.faces)
+        var asked = 0
+        _ = try solid.offset(by: 0) {
+            asked += 1
+            return false
+        }
+        #expect(asked == 1)
+        #expect(throws: Mesh<Space>.Error.cancelled) { try solid.offset(by: 0) { true } }
     }
 }

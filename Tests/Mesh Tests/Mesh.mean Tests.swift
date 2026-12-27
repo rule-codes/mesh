@@ -76,6 +76,41 @@ extension `Mesh.mean Tests` {
         }
     }
 
+    static func pit(_ rim: [Space], _ top: [[Int]], _ depth: [[Int]]) throws -> Mesh<Space> {
+        let corners: [Space] = [
+            Point(x: 0, y: 0, z: 0), Point(x: 6, y: 0, z: 0), Point(x: 6, y: 6, z: 0), Point(x: 0, y: 6, z: 0),
+            Point(x: 0, y: 0, z: 6), Point(x: 6, y: 0, z: 6), Point(x: 6, y: 6, z: 6), Point(x: 0, y: 6, z: 6),
+        ]
+        let sides = [[0, 3, 2, 1], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+        return try Mesh(vertices: corners + rim, faces: (sides + top + depth).map(face))
+    }
+
+    @Test
+    func `a flat side with a slit is left in its parts, and so is one whose parts overlap`() throws {
+        let slit = try Self.pit(
+            [Point(x: 1, y: 5, z: 6), Point(x: 2, y: 5, z: 6), Point(x: 5, y: 5, z: 6), Point(x: 4, y: 0, z: 4), Point(x: 4, y: 4, z: 4)],
+            [[4, 5, 8], [5, 9, 8], [5, 10, 9], [5, 6, 10], [6, 7, 10], [7, 8, 10], [7, 4, 8]],
+            [[8, 9, 11], [9, 10, 11], [10, 8, 12], [8, 11, 12], [11, 10, 12]]
+        )
+        let overlap = try Self.pit(
+            [Point(x: 1, y: 1, z: 6), Point(x: 1, y: 4, z: 6), Point(x: 2, y: 2, z: 6), Point(x: 0, y: 3, z: 2)],
+            [[4, 5, 8], [5, 9, 8], [5, 6, 9], [6, 7, 9], [7, 10, 9], [7, 4, 10], [4, 8, 10]],
+            [[8, 9, 11], [9, 10, 11], [10, 8, 11]]
+        )
+        for (solid, count) in [(slit, 16), (overlap, 15)] {
+            let level = try #require(solid.leveled())
+            #expect(level.mesh.faces.count == count)
+            #expect(level.mesh.isWatertight && level.mesh.disagreeing.isEmpty)
+            #expect(abs(try level.mesh.volume() - solid.volume()) < 1e-12)
+        }
+    }
+
+    @Test
+    func `a solid folded flat has no level mesh`() throws {
+        let flat = try Mesh<Space>(vertices: [Point(x: 3, y: 3, z: 2), Point(x: 3, y: 0, z: 2), Point(x: 3, y: 2, z: 1)], faces: [Self.face([0, 1, 2]), Self.face([0, 2, 1])])
+        #expect(flat.leveled() == nil)
+    }
+
     @Test
     func `a ring of fewer than three corners is no face`() {
         #expect(Mesh<Space>.face([4, 2]) == nil)

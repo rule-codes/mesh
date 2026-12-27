@@ -142,4 +142,24 @@ extension `Mesh.Fill Tests` {
             try Mesh(filling: space([(0, 0), (1, 1), (2, 2)]), within: 0)
         }
     }
+    @Test
+    func `A crossing is refused wherever its sides stand in the outline`() throws {
+        let crossed: [[Corner]] = [
+            [(2, 2), (3, 0), (0, 1), (3, 3), (2, 1)],
+            [(2, 2), (0, 2), (3, 1), (3, 3), (1, 2)],
+            [(0, 2), (0, 1), (1, 2), (2, 2)],
+        ]
+        for outline in crossed { #expect(try Self.error(outline) == .outlineCrossesItself) }
+        #expect(try Self.error([(1, 0), (0, 1), (1, 1)], holes: [[(0, 2), (0, 1), (2, 2)]]) == .outlineCrossesItself)
+    }
+
+    @Test
+    func `A hole nearer to the outline than the scalar tells apart is refused, not cut wrongly`() throws {
+        let thin: [([Corner], [Corner])] = [
+            ([(3, 3), (1.0000000000000002, 0.9999999999999997), (3, 2.9999999999999996)], [(2.5, 2.5), (2.75, 2.75), (1.7500000000000002, 1.75)]),
+            ([(2, 0.9999999999999997), (5, 5), (1.9999999999999998, 5)], [(3.5, 3), (2.7500000000000004, 4), (4.25, 4)]),
+            ([(1, 2.0000000000000004), (4, 6), (3.9999999999999996, 4)], [(3.25, 5), (3.625, 4.5), (3.625, 5.5)]),
+        ]
+        for (outline, hole) in thin { #expect(try Self.error(outline, holes: [hole]) == .outlineCrossesItself) }
+    }
 }

@@ -63,11 +63,7 @@ extension Mesh.Contact {
         let normals = fan.map(area)
         let normal = normals.reduce(Space(repeating: 0), +)
         guard normals.contains(where: { $0.dot(normal) < 0 }), let ears = ears(laid(corners, normal)) else { return fan }
-        let isTurned = isTurned(normal)
-        return ears.map { ear in
-            let (a, b, c) = (corner(ear.0.index, points), corner(ear.1.index, points), corner(ear.2.index, points))
-            return isTurned ? (c, b, a) : (a, b, c)
-        }
+        return ears.map { ear in (corner(ear.0.index, points), corner(ear.1.index, points), corner(ear.2.index, points)) }
     }
 
     @inlinable
@@ -180,7 +176,7 @@ extension Mesh.Contact {
                 || Mesh.Fill<Scalar>.meet(p, q, b, c)
                 || Mesh.Fill<Scalar>.meet(p, q, c, a)
         }
-        guard !(from > slack && to > slack), !(from < -slack && to < -slack) else { return false }
+        guard Swift.min(from, to) <= slack, Swift.max(from, to) >= -slack else { return false }
         let share = Swift.min(Swift.max(from / (from - to), 0), 1)
         let point = start + (end - start).scaled(by: share)
         return Mesh.Fill<Scalar>.covers(a, b, c, Self.flat(point, triangle.normal))
@@ -217,10 +213,11 @@ extension Mesh.Contact {
                 loop.append(there)
                 here = there
             }
-            guard loop.count > 2 else { continue }
-            let corners = loop.filter(isCorner)
-            guard corners.count > 2 else { return nil }
-            loops.append(corners)
+            if !loop.isEmpty {
+                let corners = loop.filter(isCorner)
+                guard corners.count > 2 else { return nil }
+                loops.append(corners)
+            }
         }
         return loops.count == 1 ? loops[0] : bridged(loops, points, normal)
     }
@@ -229,13 +226,9 @@ extension Mesh.Contact {
     static func bridged(_ loops: [[Int]], _ points: [Space], _ normal: Space) -> [Int]? {
         let rings = loops.map { loop in laid(loop.map { corner($0, points) }, normal) }
         let outers = rings.filter { Mesh.Fill<Scalar>.area($0) > 0 }
-        guard let outer = outers.first, outers.count == 1 else { return nil }
-        do throws(Mesh.Error) {
-            let holes = rings.filter { !(Mesh.Fill<Scalar>.area($0) > 0) }
-            let bridged = try Mesh.Fill(outline: outer, holes: holes).bridged().map { $0.index }
-            return isTurned(normal) ? bridged.reversed() : bridged
-        } catch {
-            return nil
-        }
+        let holes = rings.filter { !(Mesh.Fill<Scalar>.area($0) > 0) }
+        guard let outer = outers.first, outers.count == 1, let bridged = Mesh.Fill(outline: outer, holes: holes).bridged()
+        else { return nil }
+        return isTurned(normal) ? bridged.reversed().map { $0.index } : bridged.map { $0.index }
     }
 }

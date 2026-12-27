@@ -203,7 +203,7 @@ extension Mesh.Fill {
     }
 
     @inlinable
-    func bridged() throws(Mesh.Error) -> [Corner] {
+    func bridged() -> [Corner]? {
         var ring = outline
         var pending = holes.compactMap { hole in
             hole.max { $0.point.x < $1.point.x }.map { first in
@@ -229,7 +229,7 @@ extension Mesh.Fill {
                         return a == from || b == from || a == to || b == to || !Self.meet(from, to, a, b)
                     }
             }
-            guard let found else { throw .outlineCrossesItself }
+            guard let found else { return nil }
             var joined: [Corner] = []
             joined.reserveCapacity(ring.count + hole.count + 2)
             for (place, corner) in ring.enumerated() {
@@ -243,7 +243,8 @@ extension Mesh.Fill {
 
     @inlinable
     func triangles() throws(Mesh.Error) -> [Trio] {
-        try Self.ears(of: bridged())
+        guard let ring = bridged() else { throw .outlineCrossesItself }
+        return try Self.ears(of: ring)
     }
 
     @inlinable
@@ -277,8 +278,6 @@ extension Mesh.Fill {
                     left[place] = tip(ring, left[place].before, best.before, best.after)
                 } else if left[place].here == best.after {
                     left[place] = tip(ring, best.before, best.after, left[place].after)
-                } else if left[place].blocker == best.here {
-                    left[place].blocker = nil
                 }
             }
         }
