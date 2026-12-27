@@ -1342,5 +1342,19 @@
     "claim": "safe",
     "reason": "Each caller hands over one value for each vertex of the mesh: Depth.init(of:) and Sweep.init map the vertices of mesh with places(_:), or join them with those of moved in reined. level.mesh and moved come from Mesh.leveled() and Mesh.moved(by:on:), which keep the vertices of the mesh in number. Mesh.init(vertices:faces:) refuses a corner past the vertices, so each corner is the number of one.",
     "writer": 10225
+  },
+  {
+    "place": "Sources/Mesh Solid/Solid.Depth.swift Solid.Depth.isShallower comparison",
+    "digest": "0f31a63e315dd9c1",
+    "claim": "unnoticeable",
+    "reason": "boxes starts with one entry and grows only by the eight that the three loops append together, so its count is one more than a multiple of 8 whenever the guard reads it. It is never 65536, and < and <= give the same answer.",
+    "writer": 10225
+  },
+  {
+    "place": "Sources/Mesh Solid/Solid.Planes.swift Solid.Planes.place result",
+    "digest": "e918d5112cb732ff",
+    "claim": "unnoticeable",
+    "reason": "The place only picks the cell in which number(of:in:) searches, and that search compares each flat of the cell by isSame(as:). With one place for every flat all of them are in one cell: the search is longer, and finds the same number for every input.",
+    "writer": 10225
   }
 ]
