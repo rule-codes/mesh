@@ -55,9 +55,7 @@ extension Mesh {
         of ring: [Vector<3, Scalar>],
         around origin: Vector<3, Scalar>
     ) -> Int where Vertex == Point<3, Scalar> {
-        guard !ring.isEmpty else { return 0 }
-        let first = ring[0]
-        var start = ring[ring.count - 1]
+        guard let first = ring.first, var start = ring.last else { return 0 }
         var turns = 0
         var normal = Vector<3, Scalar>(repeating: 0)
         for end in ring {

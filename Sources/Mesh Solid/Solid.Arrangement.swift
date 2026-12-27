@@ -102,9 +102,8 @@
         }
 
         private func corner(of line: Solid.Incidences, at flat: Int) -> SIMD3<Int>? {
-            line.line.flatMap { number in
-                line.planes.first { $0 != flat }.map { SIMD3($0, flat, -1 - number) }
-            }
+            guard let number = line.line, let plane = line.planes.first(where: { $0 != flat }) else { return nil }
+            return SIMD3(plane, flat, -1 - number)
         }
 
         private func corner(of line: Solid.Incidences, _ other: Solid.Incidences, on flat: Solid.Flat) -> SIMD3<Int>? {
@@ -381,7 +380,8 @@
             guard !sheet.isCrossed, sheet.facets.count <= 8 else { return nil }
             let rings = sheet.facets.map { facets.at($0).ring }
             func isCorner(_ point: Int, of ring: SIMD3<Int>) -> Bool { ring.x == point || ring.y == point || ring.z == point }
-            guard sheet.points.allSatisfy({ point in rings.contains { isCorner(point, of: $0) } }) else { return nil }
+            let cornered = Swift.Set(rings.flatMap { [$0.x, $0.y, $0.z] })
+            guard sheet.points.allSatisfy(cornered.contains) else { return nil }
             func isBeside(_ ring: SIMD3<Int>, _ other: SIMD3<Int>) -> Bool? {
                 var isApart = false
                 for edge in Solid.edges(ring) {

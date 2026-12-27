@@ -1,4 +1,5 @@
 #if Solid
+    import Direction
     import Mesh_Solid
     import Point
     import Testing

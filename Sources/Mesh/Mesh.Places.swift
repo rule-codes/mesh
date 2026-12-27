@@ -12,12 +12,14 @@ extension Mesh<SIMD3<Double>>.Places {
         points.reserveCapacity(values.count)
         numbers.reserveCapacity(values.count)
         let shift = (2 * values.count + 1).leadingZeroBitCount
-        var slots = [Int](repeating: -1, count: 1 << (Int.bitWidth - shift))
+        let size = 1 << (Int.bitWidth - shift)
+        let mask = size - 1
+        var slots = [Int](repeating: -1, count: size)
         for value in values {
             var slot = Int(truncatingIfNeeded: Self.mixed(value) >> shift)
             var number = slots[slot]
             while number >= 0, self[number] != value {
-                slot = (slot &+ 1) & (slots.count - 1)
+                slot = (slot &+ 1) & mask
                 number = slots[slot]
             }
             if number < 0 {

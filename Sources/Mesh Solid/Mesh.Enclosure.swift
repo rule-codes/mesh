@@ -1,5 +1,6 @@
 #if Solid
     import Bounding
+    public import Direction
     public import Mesh
     public import Point
     import Vector
@@ -31,17 +32,17 @@
             try self.init(mesh) { $0 }
         }
 
-        public func windings(around point: Point<3, Scalar>) -> Int {
+        public func windings(around point: Point<3, Scalar>) -> Direction.Winding.Number {
             let origin = Self.scaled(point.coordinates, by: scale)
             let ray = Bounding.Box(lower: origin, upper: Vector([.infinity, origin.y, origin.z]))
             var around = 0
             for ring in hierarchy.candidates(overlapping: ray) where ring >= 0 && ring < rings.count {
                 around &+= Mesh<Point<3, Scalar>>.windings(of: rings[ring], around: origin)
             }
-            return around
+            return Direction.Winding.Number(exactly: around)
         }
 
-        public func contains(_ point: Point<3, Scalar>) -> Bool { windings(around: point) != 0 }
+        public func contains(_ point: Point<3, Scalar>) -> Bool { windings(around: point) != .zero }
     }
 
     extension Mesh.Enclosure {
