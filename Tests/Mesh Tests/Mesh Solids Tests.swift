@@ -192,6 +192,43 @@ extension `Mesh Solids Tests` {
     }
 
     @Test
+    func `Outlines of other counts are joined from their nearest corners, whichever corner each starts at`() throws {
+        let (square, hexagon) = (Self.square(1, at: 0).vertices, Self.ring(6, radius: 1, at: 2).vertices)
+        func joined(_ first: Int, _ second: Int) throws -> Mesh<Space> {
+            try Mesh(
+                joining: [
+                    Polygon(vertices: Array(square[first...] + square[..<first])),
+                    Polygon(vertices: Array(hexagon[second...] + hexagon[..<second])),
+                ],
+                within: 1e-9
+            )
+        }
+        func walls(_ solid: Mesh<Space>) -> Set<Set<Space>> {
+            Set(solid.faces.dropFirst(6).map { face in Set(face.vertices.map { solid.vertices[$0] }) })
+        }
+        let solid = try joined(0, 0)
+        #expect(walls(solid).count == 4 + 6)
+        for second in hexagon.indices { #expect(try walls(joined(0, second)) == walls(solid)) }
+        for first in square.indices { #expect(try Self.volume(joined(first, 0)) > 4) }
+    }
+
+    @Test
+    func `A solid leaves out the points of its section that no face uses`() throws {
+        let bar = try Self.bar
+        let faces = bar.faces.map { face in face.map { Index<Plane>(_unchecked: Ordinal(UInt(Int(bitPattern: $0) + 1))) } }
+        let loose = try Mesh(vertices: [Point(x: 9, y: 9)] + bar.vertices, faces: faces)
+        #expect(try Mesh(raising: loose, from: 0, to: 1) == Mesh(raising: bar, from: 0, to: 1))
+    }
+
+    @Test
+    func `A cone has its base below and its tip above the origin`() throws {
+        let cone = try Mesh<Space>.cone(radius: 2, height: 3, meridians: 4)
+        #expect(cone.vertices.filter { $0.z == 1.5 } == [Point(x: 0, y: 0, z: 1.5)])
+        #expect(cone.vertices.filter { $0.z == -1.5 }.count == 4)
+        #expect(cone.vertices.first == Point(x: 2, y: 0, z: -1.5))
+    }
+
+    @Test
     func `Outlines joined into a ring need no caps`() throws {
         let count = 12
         let sections: [Polygon<Space>] = (0..<count).map { step in
