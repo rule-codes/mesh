@@ -4,6 +4,7 @@
 
     extension Solid {
         struct Depth {
+            private let unit: Double
             private let triangles: [Triangle]
             private let hierarchy: Bounding.Hierarchy<Double>
         }
@@ -14,32 +15,39 @@
         private typealias Cube = (middle: SIMD3<Double>, half: SIMD3<Double>)
 
         init(_ rings: [[SIMD3<Double>]]) {
-            let triangles = rings.flatMap { ring in
-                Solid.triangles(of: Array(ring.indices), at: ring).map { (ring[$0.x], ring[$0.y], ring[$0.z]) }
+            let reach = rings.joined().reduce(0) { max($0, $1.x.magnitude, $1.y.magnitude, $1.z.magnitude) }
+            let isMeasured = reach > 0 && reach.isFinite
+            let unit = isMeasured ? min(1 / reach.binade, 0x1p1023) : 1
+            let triangles = (isMeasured ? rings : []).flatMap { ring in
+                func place(_ corner: Int) -> SIMD3<Double> { ring[corner] * unit }
+                return Solid.triangles(of: Array(ring.indices), at: ring).map { (place($0.x), place($0.y), place($0.z)) }
             }
+            self.unit = unit
             self.triangles = triangles
             self.hierarchy = Bounding.Hierarchy(
                 triangles.map { a, b, c in
-                    Self.box(pointwiseMin(pointwiseMin(a, b), c), pointwiseMax(pointwiseMax(a, b), c))
+                    Self.box(
+                        SIMD3(min(a.x, b.x, c.x), min(a.y, b.y, c.y), min(a.z, b.z, c.z)),
+                        SIMD3(max(a.x, b.x, c.x), max(a.y, b.y, c.y), max(a.z, b.z, c.z))
+                    )
                 }
             )
         }
 
         func isShallower(than distance: Double, isInside: (SIMD3<Double>) -> Bool) -> Bool {
-            guard !triangles.isEmpty else { return false }
-            let whole = hierarchy.nodes[0].box
+            guard let whole = hierarchy.nodes.first?.box else { return false }
             let lower = SIMD3(whole.lower.x, whole.lower.y, whole.lower.z)
             let upper = SIMD3(whole.upper.x, whole.upper.y, whole.upper.z)
-            let bound = distance * (1 - 0x1p-16)
+            let bound = distance * unit * (1 - 0x1p-16)
             var boxes: [Cube] = [((lower + upper) / 2, (upper - lower) / 2)]
             var position = 0
             while position < boxes.count {
                 guard boxes.count < 1 << 16 else { return false }
                 let (middle, half) = boxes[position]
                 position += 1
-                let radius = (half * half).sum().squareRoot()
+                let radius = Solid.Sweep.dot(half, half).squareRoot()
                 if radius < bound, isNear(middle, within: bound - radius) { continue }
-                if isInside(middle) {
+                if isInside(middle / unit) {
                     if !isNear(middle, within: bound) { return false }
                 } else if !isNear(middle, within: radius) {
                     continue
@@ -62,16 +70,16 @@
 
         private func isNear(_ point: SIMD3<Double>, within reach: Double) -> Bool {
             hierarchy.candidates(overlapping: Self.box(point - reach, point + reach))
-                .contains { Self.square(from: point, to: triangles[$0]) <= reach * reach }
+                .contains { triangles.indices.contains($0) && Self.square(from: point, to: triangles[$0]) <= reach * reach }
         }
 
         private static func square(from point: SIMD3<Double>, to triangle: Triangle) -> Double {
             let (a, b, c) = triangle
             let normal = Solid.Sweep.cross(b - a, c - a)
-            let size = (normal * normal).sum()
+            let size = Solid.Sweep.dot(normal, normal)
             let sides = [(a, b), (b, c), (c, a)]
-            if size > 0, sides.allSatisfy({ (Solid.Sweep.cross($1 - $0, point - $0) * normal).sum() >= 0 }) {
-                let height = ((point - a) * normal).sum()
+            if size > 0, sides.allSatisfy({ Solid.Sweep.dot(Solid.Sweep.cross($1 - $0, point - $0), normal) >= 0 }) {
+                let height = Solid.Sweep.dot(point - a, normal)
                 return height * height / size
             }
             return sides.reduce(.infinity) { least, side in
@@ -81,10 +89,10 @@
 
         static func square(from point: SIMD3<Double>, to side: (start: SIMD3<Double>, end: SIMD3<Double>)) -> Double {
             let along = side.end - side.start
-            let length = (along * along).sum()
-            let part = length > 0 ? min(max(((point - side.start) * along).sum() / length, 0), 1) : 0
+            let length = Solid.Sweep.dot(along, along)
+            let part = length > 0 ? min(max(Solid.Sweep.dot(point - side.start, along) / length, 0), 1) : 0
             let step = point - side.start - along * part
-            return (step * step).sum()
+            return Solid.Sweep.dot(step, step)
         }
     }
 #endif
@@ -95,8 +103,7 @@
 
     extension Solid.Depth {
         init<Scalar: BinaryFloatingPoint>(of mesh: Mesh<Point<3, Scalar>>) {
-            let places = mesh.vertices.map { SIMD3(Double($0.x), Double($0.y), Double($0.z)) }
-            self.init(mesh.faces.map { face in face.vertices.map { places[Int(bitPattern: $0)] } })
+            self.init(Solid.Sweep.rings(mesh, of: Solid.Sweep.places(mesh)).map(\.vertices))
         }
     }
 #endif

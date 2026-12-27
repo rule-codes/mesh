@@ -21,7 +21,7 @@
             if cell + 1 - place < Self.reach, let found = number(of: flat, in: cell + 1) { return found }
             flat.number = flats.count
             flats.append(flat)
-            let (row, isNew) = cells.insert(SIMD3(Int(cell), 0, 0))
+            let (row, isNew) = cells.insert(Self.key(cell))
             if isNew { first.append(-1) }
             next.append(first[row])
             first[row] = flat.number
@@ -29,7 +29,7 @@
         }
 
         private func number(of flat: Solid.Flat, in cell: Double) -> Int? {
-            guard let row = cells[SIMD3(Int(cell), 0, 0)] else { return nil }
+            guard let row = cells[Self.key(cell)] else { return nil }
             var other = first[row]
             while other >= 0 {
                 if flats[other].isSame(as: flat) { return other }
@@ -38,8 +38,10 @@
             return nil
         }
 
+        private static func key(_ cell: Double) -> SIMD3<Int> { SIMD3(Int(truncatingIfNeeded: (cell + 0).bitPattern), 0, 0) }
+
         private static func place(of front: Solid.Flat.Front) -> Double {
-            let size = abs(front.normal[front.axis])
+            let size = Swift.max(front.normal.x.magnitude, front.normal.y.magnitude, front.normal.z.magnitude)
             let way = front.normal * SIMD3(0.754_877_666_246_692_7, 0.569_840_290_998_053_3, 0.437_159_875_514_286)
             return (front.offset + way.x + way.y + way.z) / size / Self.grain
         }

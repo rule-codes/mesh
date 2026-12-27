@@ -10,9 +10,13 @@
 
     extension Solid.Sides.Iterator: Swift.IteratorProtocol {
         mutating func next() -> Solid.Edge? {
-            guard corner < 3 else { return nil }
-            defer { corner += 1 }
-            return Solid.Edge(ring[corner], ring[(corner + 1) % 3])
+            corner += 1
+            return switch corner {
+            case 1: Solid.Edge(ring.x, ring.y)
+            case 2: Solid.Edge(ring.y, ring.z)
+            case 3: Solid.Edge(ring.z, ring.x)
+            default: nil
+            }
         }
     }
 #endif

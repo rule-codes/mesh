@@ -294,3 +294,15 @@
         }
     }
 #endif
+
+#if Solid && arch(x86_64) && !os(Windows) && !os(Android)
+    extension `Mesh Tests` {
+        @Test
+        func `an inset of a solid past the numbers it is measured in is refused`() throws {
+            let far: Float80 = 1e310
+            let cone = try Mesh<Space>.cone(radius: 1, height: 1, meridians: 8).triangulated
+            let solid = cone.map { Point<3, Float80>(x: (Float80($0.x) + 1) * far, y: Float80($0.y) * far, z: Float80($0.z)) }
+            #expect(throws: Mesh<Point<3, Float80>>.Error.nonfinite) { try solid.inset(by: 0.1) }
+        }
+    }
+#endif
