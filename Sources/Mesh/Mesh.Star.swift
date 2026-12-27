@@ -17,11 +17,9 @@ extension Mesh {
             vertices.append(try star.carry(vertex.x, vertex.y, onto: boundary.contains(index)))
         }
         for face in unit.faces {
-            let corners = face.vertices.map { vertices[$0] }
-            var twice: Scalar = 0
-            for (index, corner) in corners.enumerated() {
-                let next = corners[(index + 1) % corners.count]
-                twice += corner.x * next.y - next.x * corner.y
+            let twice = face.edges.reduce(Scalar(0)) { sum, edge in
+                let (from, to) = (vertices[edge.start], vertices[edge.end])
+                return sum + from.x * to.y - to.x * from.y
             }
             guard twice > 0 else { throw .folded }
         }
@@ -33,7 +31,6 @@ extension Mesh {
 
     @usableFromInline
     internal struct Star<Scalar: BinaryFloatingPoint> {
-        @usableFromInline let curves: [Bezier<Plane>]
         @usableFromInline let centre: Plane
         @usableFromInline let walk: [Step]
 
@@ -42,13 +39,11 @@ extension Mesh {
             guard !outline.isEmpty,
                 zip(outline, outline.dropFirst() + outline.prefix(1)).allSatisfy({ $0.end == $1.start })
             else { throw .openOutline }
-            var curves = outline
-            var walk = Self.steps(curves, around: centre)
+            var walk = Self.steps(outline, around: centre)
             let area = walk.reduce(Scalar(0)) { $0 + Self.cross($1.from, $1.to) }
             guard area.isFinite, area != 0 else { throw .outlineNotStarShaped }
             if area < 0 {
-                curves = curves.reversed().map { $0.reversed }
-                walk = Self.steps(curves, around: centre)
+                walk = Self.steps(outline.reversed().map { $0.reversed }, around: centre)
             }
             guard walk.allSatisfy({ Self.cross($0.from, $0.to) > 0 }),
                 walk.count(where: { step in
@@ -56,7 +51,6 @@ extension Mesh {
                         && step.from.x.interpolated(to: step.to.x, at: -step.from.y / (step.to.y - step.from.y)) > 0
                 }) == 1
             else { throw .outlineNotStarShaped }
-            self.curves = curves
             self.centre = centre
             self.walk = walk
         }
@@ -66,7 +60,7 @@ extension Mesh {
 extension Mesh.Star {
     @usableFromInline typealias Plane = Point<2, Scalar>
     @usableFromInline typealias Offset = (x: Scalar, y: Scalar)
-    @usableFromInline typealias Step = (curve: Int, step: Int, from: Offset, to: Offset)
+    @usableFromInline typealias Step = (curve: Bezier<Plane>, lower: Scalar, upper: Scalar, from: Offset, to: Offset)
 
     @usableFromInline static var samples: Int { 64 }
 
@@ -80,13 +74,14 @@ extension Mesh.Star {
 
     @inlinable
     static func steps(_ curves: [Bezier<Plane>], around centre: Plane) -> [Step] {
-        curves.enumerated().flatMap { curve, bezier in
+        curves.flatMap { curve in
             let row = (0...samples).map { index in
-                let point = point(bezier, Scalar(index) / Scalar(samples))
-                return (x: point.x - centre.x, y: point.y - centre.y)
+                let parameter = Scalar(index) / Scalar(samples)
+                let point = point(curve, parameter)
+                return (parameter: parameter, offset: (x: point.x - centre.x, y: point.y - centre.y))
             }
-            return zip(row, row.dropFirst()).enumerated().map { step, pair in
-                (curve: curve, step: step, from: pair.0, to: pair.1)
+            return zip(row, row.dropFirst()).map { from, to in
+                (curve: curve, lower: from.parameter, upper: to.parameter, from: from.offset, to: to.offset)
             }
         }
     }
@@ -99,18 +94,17 @@ extension Mesh.Star {
                 Self.cross(direction, $0.from) <= 0 && Self.cross(direction, $0.to) > 0
             })
         else { throw .outlineNotStarShaped }
-        var lower = Scalar(found.step) / Scalar(Self.samples)
-        var upper = Scalar(found.step + 1) / Scalar(Self.samples)
+        var (lower, upper) = (found.lower, found.upper)
         while true {
             let middle = (lower + upper) / 2
             guard middle > lower, middle < upper else { break }
-            if Self.cross(direction, offset(Self.point(curves[found.curve], middle))) <= 0 {
+            if Self.cross(direction, offset(Self.point(found.curve, middle))) <= 0 {
                 lower = middle
             } else {
                 upper = middle
             }
         }
-        return Self.point(curves[found.curve], lower)
+        return Self.point(found.curve, lower)
     }
 
     @inlinable

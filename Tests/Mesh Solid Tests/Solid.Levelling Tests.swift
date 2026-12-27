@@ -39,7 +39,7 @@
         func `seeded pairs keep their volume within a tolerance, and stay closed`(
             operation: Mesh<Space>.Operation
         ) throws {
-            for (one, other) in Seeded.pairs.prefix(20) {
+            for (one, other) in try Seeded.pairs.prefix(20) {
                 let near = try one.combined(with: other, by: operation, within: 1e-8)
                 let far = try one.combined(with: other, by: operation)
                 #expect(Self.isBalanced(near))

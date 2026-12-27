@@ -19,12 +19,12 @@
                 }
             }
 
-            static func shape(_ kind: Int) -> Mesh<Space> {
+            static func shape(_ kind: Int) throws -> Mesh<Space> {
                 switch kind {
                 case 0: box(-0.5, -0.5, -0.5, 1, 1, 1)
                 case 1: .sphere(radius: 0.7, divisions: 2)
-                case 2: literal(.cylinder(radius: 0.6, height: 1.2, meridians: 16))
-                case 3: literal(.cone(radius: 0.6, height: 1.2, meridians: 16))
+                case 2: try literal(.cylinder(radius: 0.6, height: 1.2, meridians: 16))
+                case 3: try literal(.cone(radius: 0.6, height: 1.2, meridians: 16))
                 default: .sphere(radius: 0.7, divisions: 1)
                 }
             }
@@ -43,12 +43,14 @@
                 }
             }
 
-            static let pairs: [(Mesh<Space>, Mesh<Space>)] = {
-                var chance = Chance(state: 6588)
-                return (0..<60).map { number in
-                    (placed(shape(number % 5), &chance), placed(shape((number / 5 + number) % 5), &chance))
+            static var pairs: [(Mesh<Space>, Mesh<Space>)] {
+                get throws {
+                    var chance = Chance(state: 6588)
+                    return try (0..<60).map { number in
+                        try (placed(shape(number % 5), &chance), placed(shape((number / 5 + number) % 5), &chance))
+                    }
                 }
-            }()
+            }
 
             static func hash(_ mesh: Mesh<Space>, into hash: inout UInt64) {
                 func add(_ value: UInt64) { hash = (hash ^ value) &* 0x0000_0100_0000_01b3 }
@@ -68,10 +70,10 @@
         func `sixty seeded pairs of solids give the same vertices and faces in the same order as before`() throws {
             var hash: UInt64 = 0xcbf2_9ce4_8422_2325
             for operation in Mesh<Space>.Operation.allCases {
-                for (one, other) in Seeded.pairs { Seeded.hash(try one.combined(with: other, by: operation), into: &hash) }
+                for (one, other) in try Seeded.pairs { Seeded.hash(try one.combined(with: other, by: operation), into: &hash) }
             }
             var chance = Chance(state: 290)
-            for (one, _) in Seeded.pairs {
+            for (one, _) in try Seeded.pairs {
                 let normal = Vector(x: chance(-1...1), y: chance(-1...1), z: chance(-1...1))
                 let point = Space(x: chance(-0.3...0.3), y: chance(-0.3...0.3), z: chance(-0.3...0.3))
                 let parts = try one.cut(by: try Plane(point: point, normal: normal))
@@ -92,7 +94,7 @@
 
         @Test
         func `solids whose boxes do not meet come out with their own corners and faces`() throws {
-            let (one, far) = (Seeded.pairs[1].0, Self.cube(10, 0, 0))
+            let (one, far) = (try Seeded.pairs[1].0, Self.cube(10, 0, 0))
             let union = try one.union(far)
             #expect(union.vertices.count == one.vertices.count + far.vertices.count)
             #expect(Self.isNear(try union.volume(), try one.volume() + far.volume()))
@@ -109,7 +111,7 @@
 
         @Test(arguments: Mesh<Space>.Operation.allCases)
         func `an operation that its caller cancels stops with an error`(operation: Mesh<Space>.Operation) throws {
-            let (one, other) = Seeded.pairs[6]
+            let (one, other) = try Seeded.pairs[6]
             var asked = 0
             let whole = try one.combined(with: other, by: operation) {
                 asked += 1

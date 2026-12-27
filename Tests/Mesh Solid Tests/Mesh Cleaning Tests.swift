@@ -115,7 +115,7 @@
         func `cleaned results of sixty pairs are closed, nowhere thinner than the tolerance, and hold their volume`(
             operation: Mesh<Space>.Operation
         ) throws {
-            for (one, other) in Seeded.pairs {
+            for (one, other) in try Seeded.pairs {
                 let result = try one.combined(with: other, by: operation)
                 let cleaned = try result.cleaned(within: 1e-8)
                 let joined = try cleaned.joined(within: 1e-8)
@@ -158,7 +158,7 @@
                 along: (Vector(x: -0.273, y: -0.101, z: 0.957), Vector(x: 0.854, y: 0.431, z: 0.290), Vector(x: -0.442, y: 0.897, z: -0.032)),
                 at: Vector(x: 0.323, y: -0.333, z: -0.047)
             )
-            let cone = Self.placed(
+            let cone = try Self.placed(
                 .cone(radius: 0.603, height: 1.161, meridians: 11),
                 along: (Vector(x: -0.624, y: -0.688, z: -0.371), Vector(x: -0.758, y: 0.647, z: 0.076), Vector(x: 0.188, y: 0.329, z: -0.925)),
                 at: Vector(x: -0.326, y: -0.087, z: -0.152)
@@ -255,7 +255,7 @@
 
         @Test
         func `the two parts of a divided surface, cleaned as one, have equal corners along the cut`() throws {
-            for (one, other) in Seeded.pairs {
+            for (one, other) in try Seeded.pairs {
                 let parts = try Self.painted(one, 0).divided(by: Self.painted(other, 0), within: 2e-8, position: \.place) { $0.position }
                 let both = parts.inside.map { Painted(place: $0, paint: 1) }.appending(parts.outside.map { Painted(place: $0, paint: 2) })
                 let cleaned = try both.cleaned(within: 1e-8, position: \.place) { start, _, _, position in
@@ -285,7 +285,7 @@
         func `cleaning keeps the values of each corner on the face they come from`(
             operation: Mesh<Space>.Operation
         ) throws {
-            for (one, other) in Seeded.pairs.prefix(20) {
+            for (one, other) in try Seeded.pairs.prefix(20) {
                 let result = try Self.shaded(one)
                     .combined(with: Self.shaded(other), by: Self.same(operation), position: \.place, vertex: Self.blend)
                 let cleaned = try result.cleaned(within: 1e-8, position: \.place) { start, end, share, place in
@@ -331,7 +331,7 @@
             func narrow(_ mesh: Mesh<Space>) -> Mesh<Point<3, Float>> {
                 mesh.map { Point(x: Float($0.x), y: Float($0.y), z: Float($0.z)) }
             }
-            for (one, other) in Seeded.pairs {
+            for (one, other) in try Seeded.pairs {
                 let result = try narrow(one).combined(with: narrow(other), by: Self.same(operation))
                 #expect(result.isWatertight && result.disagreeing.isEmpty)
                 #expect(Self.isClosed(try one.combined(with: other, by: operation)))

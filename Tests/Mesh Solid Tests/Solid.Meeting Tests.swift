@@ -24,7 +24,7 @@
             func single(_ mesh: Mesh<Space>) -> Mesh<Point<3, Float>> {
                 mesh.map { Point(x: Float($0.x), y: Float($0.y), z: Float($0.z)) }
             }
-            for (one, other) in Seeded.pairs {
+            for (one, other) in try Seeded.pairs {
                 let (first, second) = (single(one), single(other))
                 let exact = try Self.shaded(first, second, .union)
                 let quick = try Self.shaded(

@@ -214,6 +214,9 @@ extension `Mesh Solids Tests` {
         #expect(throws: Mesh<Space>.Error.sectionsDisagree) {
             try Mesh(joining: [Self.square(1, at: 0), Self.square(1, at: 2), Self.square(1, at: 1)], within: 0)
         }
+        #expect(throws: Mesh<Space>.Error.sectionsDisagree) {
+            try Mesh(joining: [Self.square(1, at: 0), Self.square(1, at: .nan)], within: 0)
+        }
         #expect(throws: Mesh<Space>.Error.withoutExtent) { try Mesh(joining: [Self.square(1, at: 0)], within: 0) }
         let twisted = Self.square(1, at: 1).map { Space(x: -$0.x, y: -$0.y, z: $0.z) }
         #expect(throws: Mesh<Space>.Error.crossesItself) { try Mesh(joining: [Self.square(1, at: 0), twisted], within: 0) }
@@ -287,13 +290,24 @@ extension `Mesh Solids Tests` {
     func `A cylinder and a cone have the volume of their base times their height`(meridians: Cardinal) throws {
         let count = Double(Int(bitPattern: meridians))
         let base = count / 2 * Double.sin(2 * Double.pi / count) * 4
-        let cylinder = Mesh<Space>.cylinder(radius: 2, height: 3, meridians: meridians)
-        let cone = Mesh<Space>.cone(radius: 2, height: 3, meridians: meridians)
+        let cylinder = try Mesh<Space>.cylinder(radius: 2, height: 3, meridians: meridians)
+        let cone = try Mesh<Space>.cone(radius: 2, height: 3, meridians: meridians)
         #expect(abs(try Self.volume(cylinder) - 3 * base) < 1e-9)
         #expect(abs(try Self.volume(cone) - base) < 1e-9)
         #expect(cylinder.faces.dropFirst(2).count == Int(bitPattern: meridians))
         #expect(cone.vertices.dropFirst().count == Int(bitPattern: meridians))
         #expect(cone.faces.dropFirst().count == Int(bitPattern: meridians))
+    }
+
+    @Test(arguments: [0, 1, 2] as [Cardinal])
+    func `A cylinder and a cone need at least three meridians`(meridians: Cardinal) {
+        #expect(throws: Mesh<Space>.Error.withoutExtent) { try Mesh.cylinder(radius: 2.0, height: 3, meridians: meridians) }
+        #expect(throws: Mesh<Space>.Error.withoutExtent) { try Mesh.cone(radius: 2.0, height: 3, meridians: meridians) }
+    }
+
+    @Test
+    func `A sphere whose edges are cut into no parts has no faces`() {
+        #expect(Mesh<Space>.sphere(radius: 2, divisions: 0) == .empty)
     }
 
     @Test

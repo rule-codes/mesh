@@ -65,7 +65,7 @@
 
         @Test
         func `an inset farther than any point inside lies from the faces leaves nothing, though the solid is wider`() throws {
-            let cone = Mesh<Space>.cone(radius: 1, height: 1, meridians: 8)
+            let cone = try Mesh<Space>.cone(radius: 1, height: 1, meridians: 8)
             for solid in [cone, cone.triangulated.subdivided()] {
                 for distance in [0.42, 0.45] { #expect(try solid.inset(by: distance).faces.isEmpty) }
                 #expect(try solid.inset(by: 0.35).volume() > 0)
@@ -110,7 +110,7 @@
 
         @Test
         func `a cone whose sides are cut into small triangles keeps the shape of a cone`() throws {
-            let cone = Mesh<Space>.cone(radius: 0.5, height: 1, meridians: 8)
+            let cone = try Mesh<Space>.cone(radius: 0.5, height: 1, meridians: 8)
             let whole = try cone.inset(by: 0.1)
             let cut = try cone.triangulated.subdivided().inset(by: 0.1)
             try Self.checked(cut, volume: whole.volume())
@@ -177,7 +177,7 @@
             distance: Double,
             volume: Double
         ) throws {
-            let (one, other) = Seeded.pairs[pair]
+            let (one, other) = try Seeded.pairs[pair]
             try Self.checked(one.union(other).inset(by: distance), volume: volume)
         }
 
@@ -195,7 +195,7 @@
                 return low + (high - low) * (Double((value ^ (value >> 31)) >> 11) * 0x1p-53)
             }
             func count(_ number: Int) -> Int { Int(chance(0, 1) * Double(number)) }
-            func shape() -> Mesh<Space> {
+            func shape() throws -> Mesh<Space> {
                 switch count(5) {
                 case 0:
                     let (a, b, c) = (chance(0.3, 0.8), chance(0.3, 0.8), chance(0.3, 0.8))
@@ -205,11 +205,11 @@
 
                 case 2:
                     let (radius, height) = (chance(0.3, 0.7), chance(0.6, 1.6))
-                    return .cylinder(radius: radius, height: height, meridians: Cardinal(UInt(8 + count(9))))
+                    return try .cylinder(radius: radius, height: height, meridians: Cardinal(UInt(8 + count(9))))
 
                 case 3:
                     let (radius, height) = (chance(0.3, 0.8), chance(0.6, 1.6))
-                    return .cone(radius: radius, height: height, meridians: Cardinal(UInt(8 + count(9))))
+                    return try .cone(radius: radius, height: height, meridians: Cardinal(UInt(8 + count(9))))
 
                 default: return .sphere(radius: chance(0.4, 0.8), divisions: 1)
                 }
@@ -227,9 +227,9 @@
                     return Space(x: first + move.0, y: second + move.1, z: third + move.2)
                 }
             }
-            var solid = placed(shape(), within: 0.1)
+            var solid = try placed(shape(), within: 0.1)
             for _ in 0..<(2 + count(3)) {
-                let other = placed(shape(), within: 0.6)
+                let other = try placed(shape(), within: 0.6)
                 solid = try count(3) == 0 ? solid.subtracting(other) : solid.union(other)
             }
             let result = try solid.inset(by: chance(0.02, 0.2))

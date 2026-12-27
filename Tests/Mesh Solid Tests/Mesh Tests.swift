@@ -405,7 +405,7 @@
         func `the weights of a corner are its place among the corners of its face`(
             operation: Mesh<Space>.Operation
         ) throws {
-            for (one, other) in Seeded.pairs.prefix(10) {
+            for (one, other) in try Seeded.pairs.prefix(10) {
                 let errors = try one.combined(
                     with: other,
                     by: operation,
