@@ -387,7 +387,7 @@
                     let turns = Solid.mapped(other) { turn(edge.start, edge.end, $0, on: flat) }
                     if turns.max() <= 0 { isApart = true }
                     func lies(_ point: Int, _ turn: Int) -> Bool {
-                        turn == 0 && !isCorner(point, of: ring) && flat.lies(point, on: along(edge, flat), sites)
+                        turn == 0 && !isCorner(point, of: ring) && flat.lies(point, on: edge, sites)
                     }
                     if lies(other.x, turns.x) || lies(other.y, turns.y) || lies(other.z, turns.z) { return nil }
                 }
@@ -410,10 +410,6 @@
                 return cell
             }
             .sorted { Solid.Edge($0.ring.x, $0.ring.y) < Solid.Edge($1.ring.x, $1.ring.y) }
-        }
-
-        private func along(_ edge: Solid.Edge, _ flat: Solid.Flat) -> Solid.Edge {
-            flat.precedes(sites.at(edge.start), sites.at(edge.end)) ? edge : edge.reversed
         }
 
         private mutating func divided(_ sheet: Solid.Sheet, on flat: Solid.Flat) -> [Solid.Division.Piece] {
@@ -556,9 +552,7 @@
                 var way = SIMD3(next(), next(), next()) / 16
                 let axis = flat.near.axis
                 way = SIMD3(axis == 0 ? 512 : way.x, axis == 1 ? 512 : way.y, axis == 2 ? 512 : way.z)
-                let rise = rise(of: flat, along: way)
-                guard rise != 0 else { continue }
-                if rise < 0 { way = 0 &- way }
+                if rise(of: flat, along: way) < 0 { way = 0 &- way }
                 if let windings = windings(from: origin, along: way, leaving: cell.flat) { return windings }
             }
         }

@@ -1,0 +1,58 @@
+#if Solid
+    import Point
+    import Testing
+
+    @testable import Mesh_Solid
+
+    extension `Mesh Tests` {
+        @Test
+        func `a solid that stands with its point on an inner edge of an L adds its own volume and leaves the notch open`() throws {
+            let ell = try Self.prism([(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)], from: 0, to: 1)
+            let point = try Self.mesh(
+                [
+                    Space(x: 1.5, y: 1, z: 1), Space(x: 1.25, y: 0.75, z: 2), Space(x: 1.75, y: 0.75, z: 2), Space(x: 1.5, y: 1.25, z: 2),
+                ],
+                [[0, 2, 1], [0, 3, 2], [0, 1, 3], [1, 2, 3]]
+            )
+            let volume = 3 + 0.5 * 0.5 / 2 / 3
+            for (one, other) in [(ell, point), (point, ell)] {
+                let union = try one.union(other)
+                #expect(Self.isBalanced(union))
+                #expect(Self.isNear(try union.volume(), volume))
+            }
+        }
+
+        @Test
+        func `a wedge whose edge touches the side of a box splits the sides of the box at that edge`() throws {
+            let wedge = try Self.prism([(0, 0), (1, -0.5), (1, 0.5)], from: 0, to: 1)
+            let box = Self.box(-1, -1, 0, 1, 2, 1)
+            for (one, other) in [(wedge, box), (box, wedge)] {
+                let union = try one.union(other)
+                #expect(Self.isBalanced(union))
+                #expect(Self.isNear(try union.volume(), 2.5))
+            }
+        }
+
+        @Test
+        func `a sheet that touches the side of another with a corner leaves the area between them open`() throws {
+            let corners = [Space(x: 0, y: 0, z: 0), Space(x: 1, y: -0.5, z: 0), Space(x: 1, y: 0.5, z: 0)]
+            let wedge = try Self.mesh(corners, [[0, 1, 2], [2, 1, 0]])
+            let square = try Self.square(-2, -1, 2)
+            #expect(Self.covers(try wedge.union(square), 4.5, 4.5))
+            #expect(Self.covers(try square.union(wedge), 4.5, 4.5))
+        }
+
+        @Test
+        func `a caller can stop the arrangement at each facet, at each plane and while cells are wound`() throws {
+            let operands = [Self.cube(0, 0, 0), Self.cube(0.5, 0.5, 0.5)].map { solid in Solid.Operand(solid) { $0 } }
+            var work = try Solid.Work(operands)
+            var asked = 0
+            let cells = work.arrangement.cells { asked += 1 }
+            #expect(work.arrangement.facets.count == 24)
+            #expect(work.arrangement.flats.count == 12)
+            #expect(asked == 24 + 12)
+            func stop() throws { throw Mesh<Space>.Error.cancelled }
+            #expect(throws: Mesh<Space>.Error.cancelled) { try work.arrangement.wound(cells, stop) }
+        }
+    }
+#endif
