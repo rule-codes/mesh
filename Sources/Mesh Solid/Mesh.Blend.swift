@@ -26,4 +26,8 @@
             self.isReversed = corner.isReversed
         }
     }
+
+    extension Mesh.Blend: Swift.Sendable where Vertex: Swift.Sendable, Scalar: Swift.Sendable {}
+    extension Mesh.Blend: Swift.Equatable where Vertex: Swift.Equatable, Scalar: Swift.Equatable {}
+    extension Mesh.Blend: Swift.Hashable where Vertex: Swift.Hashable, Scalar: Swift.Hashable {}
 #endif

@@ -61,4 +61,6 @@
             return Bounding.Box(lower: lower, upper: upper)
         }
     }
+
+    extension Mesh.Enclosure: Swift.Sendable where Vertex: Swift.Sendable, Scalar: Swift.Sendable {}
 #endif
