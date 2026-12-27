@@ -8,6 +8,19 @@ extension Mesh {
         guard distance.isFinite else { throw .withoutExtent }
         guard isWatertight else { throw .notWatertight }
         guard disagreeing.isEmpty else { throw .windingsDisagree }
+        guard let measure: Scalar = Self.measure(reach()) else {
+            return try shifted(by: distance, isCancelled: isCancelled)
+        }
+        return try scaled(by: measure)
+            .shifted(by: Self.measured(distance, by: measure), isCancelled: isCancelled)
+            .scaled(by: 1 / measure)
+    }
+
+    @inlinable
+    internal func shifted<Scalar: BinaryFloatingPoint>(
+        by distance: Scalar,
+        isCancelled: () -> Bool
+    ) throws(Error) -> Self where Vertex == Point<3, Scalar> {
         if let moved = try uncrossed(moved(by: distance), isCancelled: isCancelled) { return moved }
         func corners(_ faces: [Polygon<Index<Vertex>>]) -> Int { faces.reduce(0) { $0 &+ $1.vertices.count } }
         guard let level = leveled(), corners(level.mesh.faces) != corners(faces) else { throw .crossesItself }
@@ -121,6 +134,27 @@ extension Mesh {
         let whole = weights.reduce(0, +)
         guard whole != 0, whole.isFinite else { return nil }
         return zip(places, weights).reduce(Vector(repeating: 0)) { $0 + $1.0.scaled(by: $1.1 / whole) }
+    }
+
+    @inlinable
+    package static func measure<Scalar: BinaryFloatingPoint>(_ reach: Scalar) -> Scalar? {
+        let widest = Scalar.greatestFiniteMagnitude.squareRoot().squareRoot().squareRoot()
+        let doubled = Scalar(Double.greatestFiniteMagnitude.squareRoot().squareRoot().squareRoot())
+        let far = Swift.min(widest, doubled)
+        guard reach > 0, reach.isFinite, reach > far || reach * far < 1 else { return nil }
+        return Swift.min(1 / reach.binade, Scalar.greatestFiniteMagnitude.binade)
+    }
+
+    @inlinable
+    package static func measured<Scalar: BinaryFloatingPoint>(_ distance: Scalar, by measure: Scalar) -> Scalar {
+        guard distance.isFinite else { return distance }
+        let greatest = Scalar.greatestFiniteMagnitude
+        return Swift.max(-greatest, Swift.min(greatest, distance * measure))
+    }
+
+    @inlinable
+    internal func scaled<Scalar: BinaryFloatingPoint>(by scale: Scalar) -> Self where Vertex == Point<3, Scalar> {
+        Self(validated: vertices.map { Point(coordinates: $0.coordinates.scaled(by: scale)) }, faces: faces)
     }
 
     @inlinable

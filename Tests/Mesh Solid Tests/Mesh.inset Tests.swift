@@ -72,6 +72,33 @@
             }
         }
 
+        @Test(arguments: [1, 1e60, 1e-60, 1e100, 1e160, 1e-100, 1e-160, 0x1p300, 0x1p-300])
+        func `an inset farther than any point inside leaves nothing at every size`(size: Double) throws {
+            let cone = try Mesh<Space>.cone(radius: 1, height: 1, meridians: 8).triangulated
+            let solid = cone.map { Space(x: $0.x * size, y: $0.y * size, z: $0.z * size) }
+            #expect(try solid.inset(by: 0.42 * size).faces.isEmpty)
+            #expect(try !solid.inset(by: 0.35 * size).faces.isEmpty)
+            #expect(try solid.inset(by: 0.42 * size, position: { $0 }, vertex: \.position).faces.isEmpty)
+        }
+
+        @Test(arguments: [0x1p300, 0x1p-300, 0x1p700, 0x1p-700])
+        func `an inset of a box has the volume of the inset at size one`(size: Double) throws {
+            let thin: [(Double, Double)] = [(0, 0), (8, 0), (8, 1), (4, 1), (4, 4), (0, 4)]
+            for solid in [Self.box(0, 0, 0, 4, 2, 2), try Self.prism(thin, height: 4)] {
+                let large = solid.map { Space(x: $0.x * size, y: $0.y * size, z: $0.z * size) }
+                for distance in [0.25, 0.6, -0.25] {
+                    let expected = try solid.inset(by: distance)
+                    let back = try large.inset(by: distance * size)
+                        .map { Space(x: $0.x / size, y: $0.y / size, z: $0.z / size) }
+                    #expect(back.isWatertight)
+                    #expect(try back.volume() == expected.volume())
+                }
+                let blended = try large.inset(by: 0.6 * size, position: { $0 }, vertex: \.position)
+                    .map { Space(x: $0.x / size, y: $0.y / size, z: $0.z / size) }.welded
+                #expect(Self.isNear(try blended.volume(), try solid.inset(by: 0.6).volume()))
+            }
+        }
+
         @Test
         func `corners at zero keep the volume of a join and of its inset`() throws {
             let height = 0.1
@@ -320,11 +347,13 @@
 #if Solid && arch(x86_64) && !os(Windows) && !os(Android)
     extension `Mesh Tests` {
         @Test
-        func `an inset of a solid past the numbers it is measured in is refused`() throws {
+        func `an inset of a solid past the range of a Double has the volume in proportion`() throws {
             let far: Float80 = 1e310
-            let cone = try Mesh<Space>.cone(radius: 1, height: 1, meridians: 8).triangulated
-            let solid = cone.map { Point<3, Float80>(x: (Float80($0.x) + 1) * far, y: Float80($0.y) * far, z: Float80($0.z)) }
-            #expect(throws: Mesh<Point<3, Float80>>.Error.nonfinite) { try solid.inset(by: 0.1) }
+            let box = Self.box(0, 0, 0, 4, 2, 2)
+            let solid = box.map { Point<3, Float80>(x: Float80($0.x) * far, y: Float80($0.y) * far, z: Float80($0.z) * far) }
+            let volume = try solid.inset(by: 0.25 * far).volume()
+            #expect(abs(volume / (far * far * far) - 3.5 * 1.5 * 1.5) < 1e-9)
+            #expect(try solid.inset(by: 1.1 * far).faces.isEmpty)
         }
     }
 #endif

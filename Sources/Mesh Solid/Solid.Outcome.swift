@@ -75,6 +75,26 @@
         }
     }
 
+    extension Solid.Outcome {
+        private func scaled(by scale: Scalar) -> Self {
+            func scaled(_ point: Point<3, Scalar>) -> Point<3, Scalar> {
+                Point(coordinates: point.coordinates.scaled(by: scale))
+            }
+            var result = self
+            result.places = places.map(scaled)
+            result.corners = corners.map { corner in
+                Corner(
+                    position: scaled(corner.position),
+                    source: corner.source,
+                    weights: corner.weights,
+                    isCap: corner.isCap,
+                    isReversed: corner.isReversed
+                )
+            }
+            return result
+        }
+    }
+
     extension Solid.Outcome where Scalar: Sendable {
         @specialized(where Scalar == Double)
         @usableFromInline
@@ -84,8 +104,21 @@
             isBlended: Bool,
             isCancelled: () -> Bool
         ) throws(Mesh<Point<3, Scalar>>.Error) -> Self {
-            let (work, shell) = try Solid.Work<Scalar>.inset(operand, by: distance, isCancelled: isCancelled)
-            return work.outcome(shell, isBlended: isBlended)
+            let reach = operand.places.reduce(Scalar(0)) { Swift.max($0, $1.x.magnitude, $1.y.magnitude, $1.z.magnitude) }
+            guard let measure: Scalar = Mesh<Point<3, Scalar>>.measure(reach) else {
+                let (work, shell) = try Solid.Work<Scalar>.inset(operand, by: distance, isCancelled: isCancelled)
+                return work.outcome(shell, isBlended: isBlended)
+            }
+            let near = Solid.Operand(
+                rings: operand.rings,
+                places: operand.places.map { Point(coordinates: $0.coordinates.scaled(by: measure)) }
+            )
+            let (work, shell) = try Solid.Work<Scalar>.inset(
+                near,
+                by: Mesh<Point<3, Scalar>>.measured(distance, by: measure),
+                isCancelled: isCancelled
+            )
+            return work.outcome(shell, isBlended: isBlended).scaled(by: 1 / measure)
         }
     }
 #endif
