@@ -21,14 +21,14 @@
                     enclosure.contains(Point(x: Scalar(point.x), y: Scalar(point.y), z: Scalar(point.z)))
                 }
             }
-            if distance > 0, surface.isWithin(width: 2 * distance) || isAllSwept() {
+            if distance > 0, surface.isWithin(width: distance + distance) || isAllSwept() {
                 return (try Self([], within: 0), Solid.Shell())
             }
             let level = surface.leveled() ?? (surface, Array(surface.faces.indices))
             let moved = surface.moved(by: -distance, on: level)
             let sweep = Solid.Sweep(of: surface, level: level, to: moved, by: -distance)
             var work = try Self(operand, surface, swept: sweep, reach: moved)
-            let unit = Double(sign: .plus, exponent: work.scale - work.shift, significand: 1)
+            let unit = Double(sign: .plus, exponent: work.height, significand: 1)
             let regions = Solid.Regions(try work.arrangement.cells(check), of: work.arrangement)
             let (cells, doubt) = try regions.kept(check: check, grain: sweep.slack / unit) { middle, radius in
                 distance > 0 && sweep.passesAll(within: radius * unit, of: middle * unit)
@@ -37,9 +37,11 @@
                 if sweep.passes(point) { return distance < 0 }
                 return enclosure.contains(Point(x: Scalar(point.x), y: Scalar(point.y), z: Scalar(point.z)))
             }
-            guard doubt < 0x1p-4 else { throw .crossesItself }
+            guard !Self.isTooMuch(doubt: doubt) else { throw .crossesItself }
             return (work, try work.shell({ kept, _ in kept }, cells, check: check))
         }
+
+        static func isTooMuch(doubt: Double) -> Bool { doubt >= 0x1p-4 }
 
         private init(
             _ operand: Solid.Operand<Scalar>,
@@ -47,10 +49,12 @@
             swept sweep: Solid.Sweep,
             reach moved: Mesh<Point<3, Scalar>>
         ) throws(Mesh<Point<3, Scalar>>.Error) {
-            let reach = moved.vertices.reduce(Scalar(0)) { Swift.max($0, abs($1.x), abs($1.y), abs($1.z)) }
+            let reach = moved.vertices.reduce(Scalar(0)) { Swift.max($0, $1.x.magnitude, $1.y.magnitude, $1.z.magnitude) }
             let rings = operand.rings
-            let known = zip(surface.faces, rings.indices).map { places, face in
-                Dictionary(zip(places.vertices.map { Int(bitPattern: $0) }, rings.corners[rings[face]])) { first, _ in first }
+            let known = zip(surface.faces, rings.ranges).map { places, range in
+                let ring = Self.ring(range, of: rings)
+                let names = Dictionary(zip(places.vertices.map { Int(bitPattern: $0) }, ring)) { first, _ in first }
+                return (first: ring[ring.startIndex], names: names)
             }
             var names: [Int] = []
             var places: [Point<3, Scalar>] = []
@@ -58,7 +62,8 @@
             for top in sweep.tops {
                 for corner in top.corners {
                     tops.corners.append(places.count)
-                    names.append(known[corner.face][corner.vertex] ?? rings.corners[rings[corner.face].lowerBound])
+                    let own = known[corner.face]
+                    names.append(own.names[corner.vertex] ?? own.first)
                     places.append(Point(x: Scalar(corner.place.x), y: Scalar(corner.place.y), z: Scalar(corner.place.z)))
                 }
                 tops.close()
@@ -68,10 +73,8 @@
                 isFirstSurface: true,
                 within: 64 * Scalar.ulpOfOne * reach
             )
-            for number in sources.indices {
-                let vertices = sources[number].vertices
-                sources[number].vertices = SIMD3(names[vertices.x], names[vertices.y], names[vertices.z])
-                sources[number].face = sweep.tops[sources[number].face].face
+            sources = sources.map { source in
+                Solid.Source(vertices: Solid.mapped(source.vertices) { names[$0] }, solid: source.solid, face: sweep.tops[source.face].face)
             }
         }
     }

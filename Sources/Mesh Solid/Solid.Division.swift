@@ -20,39 +20,42 @@
             cuts.sort { $0.other == $1.other ? isAhead($0.edge.start, $1.edge.start, sites) : $0.other < $1.other }
             var other = -1
             for cut in cuts {
-                guard cut.other == other, let chain = chains.last, isAhead(cut.edge.start, chain.edge.end, sites) else {
-                    chains.append(Chain(edge: cut.edge))
-                    other = cut.other
-                    continue
+                if cut.other == other, var chain = chains.popLast() {
+                    let isJoined = chain.join(cut.edge) { isAhead($0, $1, sites) }
+                    chains.append(chain)
+                    if isJoined { continue }
                 }
-                let isLonger = isAhead(chain.edge.end, cut.edge.end, sites)
-                let last = chains.endIndex - 1
-                chains[last].points += [cut.edge.start, isLonger ? chain.edge.end : cut.edge.end]
-                if isLonger { chains[last].edge = Solid.Edge(chain.edge.start, cut.edge.end) }
+                chains.append(Chain(edge: cut.edge))
+                other = cut.other
             }
-            let u = flat.near.u
-            chains.sort { (sites[$0.edge.start].near[u], $0.edge) < (sites[$1.edge.start].near[u], $1.edge) }
+            func reach(_ chain: Chain) -> Double { Self.site(chain.edge.start, sites).near[flat.near.u] }
+            chains.sort { (reach($0), $0.edge) < (reach($1), $1.edge) }
         }
 
-        private func isAhead(_ one: Int, _ other: Int, _ sites: [Solid.Site]) -> Bool { flat.precedes(sites[one], sites[other]) }
+        private static func site(_ number: Int, _ sites: [Solid.Site]) -> Solid.Site { sites[number] }
+
+        private func isAhead(_ one: Int, _ other: Int, _ sites: [Solid.Site]) -> Bool {
+            flat.precedes(Self.site(one, sites), Self.site(other, sites))
+        }
 
         var indices: Range<Int> { chains.indices }
         subscript(number: Int) -> Chain { chains[number] }
 
         mutating func mark(_ number: Int, at point: Int) {
             let place = marks.count
-            marks.append((point, chains[number].mark))
+            marks.append((point, self[number].mark))
             chains[number].mark = place
         }
 
         mutating func markAlong(_ one: Int, _ other: Int, _ sites: [Solid.Site]) {
-            guard !chains[one].points.isEmpty || !chains[other].points.isEmpty else { return }
-            let (edge, beside) = (chains[one].edge, chains[other].edge)
-            guard flat.turn(sites[edge.start], sites[edge.end], sites[beside.start]) == 0,
-                flat.turn(sites[edge.start], sites[edge.end], sites[beside.end]) == 0
+            let (chain, across) = (self[one], self[other])
+            guard !chain.points.isEmpty || !across.points.isEmpty else { return }
+            let (edge, beside) = (chain.edge, across.edge)
+            let (start, end) = (Self.site(edge.start, sites), Self.site(edge.end, sites))
+            guard flat.turn(start, end, Self.site(beside.start, sites)) == 0, flat.turn(start, end, Self.site(beside.end, sites)) == 0
             else { return }
-            for point in chains[other].points where flat.lies(point, on: edge, sites) { mark(one, at: point) }
-            for point in chains[one].points where flat.lies(point, on: beside, sites) { mark(other, at: point) }
+            for point in across.points where flat.lies(point, on: edge, sites) { mark(one, at: point) }
+            for point in chain.points where flat.lies(point, on: beside, sites) { mark(other, at: point) }
         }
 
         func pieces(_ sites: [Solid.Site], isRim: (Solid.Edge) -> Bool) -> [Piece] {
@@ -67,17 +70,17 @@
                 for point in chain.points where !order.contains(point) && point != edge.end { order.append(point) }
                 var mark = chain.mark
                 while mark >= 0 {
-                    let point = marks[mark].point
+                    let (point, next) = marks[mark]
                     if point != edge.end, !order.contains(point) { order.append(point) }
-                    mark = marks[mark].next
+                    mark = next
                 }
                 order.append(edge.end)
                 if order.count > 3 {
-                    let (start, end) = (sites[edge.start], sites[edge.end])
-                    order.sort { flat.precedes(sites[$0], sites[$1], from: start, to: end) }
+                    let (start, end) = (Self.site(edge.start, sites), Self.site(edge.end, sites))
+                    order.sort { flat.precedes(Self.site($0, sites), Self.site($1, sites), from: start, to: end) }
                 }
-                for position in order.indices.dropLast() {
-                    pieces.append(Piece(edge: Solid.Edge(order[position], order[position + 1]).undirected, isBorder: isBorder))
+                for (one, other) in zip(order, order.dropFirst()) {
+                    pieces.append(Piece(edge: Solid.Edge(one, other).undirected, isBorder: isBorder))
                 }
             }
             return pieces

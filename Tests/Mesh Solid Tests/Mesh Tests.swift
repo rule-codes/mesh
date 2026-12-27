@@ -276,6 +276,13 @@
         }
 
         @Test
+        func `a sheet loses only what a larger sheet covers`() throws {
+            let (small, large) = (try Self.square(0, 0, 2), try Self.square(1, 1, 3))
+            #expect(Self.covers(try small.subtracting(large), 3, 3))
+            #expect(Self.covers(try large.subtracting(small), 8, 8))
+        }
+
+        @Test
         func `two sheets in two planes keep both areas in a union and share none`() throws {
             let (one, other) = (try Self.square(0, 0, 1), try Self.square(0, 0, 1, z: 1))
             #expect(Self.covers(try one.union(other), 2, 2))
@@ -342,6 +349,22 @@
             #expect(Self.covers(parts.behind, 1, 1))
             let missed = try Self.square(1, 0, 2).cut(by: plane)
             #expect(Self.covers(missed.front, 4, 4) && missed.behind.faces.isEmpty)
+            let passed = try Self.square(-2, 0, 2).cut(by: plane)
+            #expect(Self.covers(passed.behind, 4, 4) && passed.front.faces.isEmpty)
+        }
+
+        @Test
+        func `a face without area between two sides of a solid leaves the volume of a union as it is`() throws {
+            let corners: [Space] = [
+                Point(x: 0, y: 0, z: 0), Point(x: 2, y: 0, z: 0), Point(x: 0, y: 2, z: 0), Point(x: 0, y: 0, z: 2), Point(x: 1, y: 0, z: 0),
+            ]
+            let solid = try Mesh(
+                vertices: corners,
+                faces: [Polygon(0, 2, 1), Polygon(0, 4, 3), Polygon(4, 1, 3), Polygon(1, 2, 3), Polygon(2, 0, 3), Polygon(0, 1, 4)]
+            )
+            #expect(solid.isWatertight)
+            let union = try solid.union(Self.cube(3, 0, 0))
+            #expect(Self.isNear(try union.volume(), 4.0 / 3 + 1))
         }
 
         @Test
@@ -448,6 +471,93 @@
             let union = try Self.scaled(one, by: factor).union(Self.scaled(other, by: factor))
             #expect(Set(union.vertices) == Set(expected.vertices))
             #expect(union.faces.count == expected.faces.count)
+        }
+
+        static func wedge<Scalar: BinaryFloatingPoint>(
+            _ outline: [(Scalar, Scalar)],
+            height: Scalar
+        ) throws -> Mesh<Point<3, Scalar>> {
+            try Mesh(
+                vertices: outline.map { Point(x: $0.0, y: $0.1, z: 0) } + outline.map { Point(x: $0.0, y: $0.1, z: height) },
+                faces: [Polygon(0, 2, 1), Polygon(3, 4, 5), Polygon(0, 1, 4, 3), Polygon(1, 2, 5, 4), Polygon(2, 0, 3, 5)]
+            )
+        }
+
+        @Test
+        func `a corner just above the middle of two numbers is rounded up, once, in a narrower scalar`() throws {
+            let wedge = try Self.wedge([(1, -0x1p-70), (2, 1), (0, 1)] as [(Float, Float)], height: 1)
+            let plane = try Plane<Float>(normal: Vector(x: 0, y: 1, z: 0).unit, offset: 0x1p-24)
+            let made = try wedge.cut(by: plane).front.vertices.filter { $0.y == 0x1p-24 }
+            #expect(made.map(\.x).max() == Float(1).nextUp)
+        }
+
+        @Test
+        func `the weights of a blend in a narrower scalar are the nearest numbers, and add up to one on every face`() throws {
+            let wedge = try Self.wedge([(0, -0x1.15b1e6p-6), (1, 1), (-1, 1)] as [(Float, Float)], height: 1)
+            let plane = try Plane<Float>(normal: Vector(x: 0, y: 1, z: 0).unit, offset: 0x1.ffffc4p-1)
+            var weights: [[Float]] = []
+            _ = try wedge.cut(by: plane, position: { $0 }, vertex: { weights.append($0.weights) })
+            #expect(weights.allSatisfy { $0.allSatisfy { $0 >= 0 } && abs($0.reduce(0, +) - 1) <= .ulpOfOne })
+            #expect(weights.joined().contains(0x1.ffffc6p-1))
+            #expect(!weights.joined().contains(0x1.ffffc4p-1))
+        }
+
+        @Test
+        func `a corner just above the middle of the two smallest steps is rounded up, once`() throws {
+            let step = Double.leastNonzeroMagnitude
+            let (size, middle) = (0x1p60 * step, 0x1p59 * step)
+            let wedge = try Self.wedge([(2 * step, -step), (3 * step, size), (0, size)], height: size)
+            let plane = try Plane<Double>(normal: Vector(x: 0, y: 1, z: 0).unit, offset: middle)
+            let made = try wedge.cut(by: plane).front.vertices.filter { $0.y == middle }
+            #expect(Set(made.map(\.x)) == [step, 3 * step])
+        }
+
+        @Test
+        func `a plate far thinner than it is wide keeps both its sides in a union`() throws {
+            let plate = Self.box(0, 0, 0, 0x1p100, 0x1p100, 0x1p-1000)
+            let union = try plate.union(Self.box(0x1p101, 0, 0, 0x1p100, 0x1p100, 0x1p100))
+            #expect(union.isWatertight)
+            #expect(Set(plate.vertices).isSubset(of: union.vertices))
+        }
+
+        @Test
+        func `a corner that a tolerance moves into the plane of its face comes back where it was`() throws {
+            let bent = Self.cube(0, 0, 0).triangulated.map { $0.x + $0.y + $0.z == 3 ? Space(x: 1, y: 1, z: 1 + 0x1p-20) : $0 }
+            let union = try bent.combined(with: Self.cube(3, 0, 0), by: .union, within: 0x1p-10)
+            #expect(Set(bent.vertices).isSubset(of: union.vertices))
+        }
+
+        @Test
+        func `a solid inside out by as much as rounding explains is refused at that bound`() throws {
+            func pyramid(_ height: Double) throws -> Mesh<Space> {
+                try Mesh(
+                    vertices: [Point(x: 0, y: 0, z: 0), Point(x: 1, y: 0, z: 0), Point(x: 0, y: 1, z: 0), Point(x: 0, y: 0, z: height)],
+                    faces: [Polygon(0, 1, 2), Polygon(0, 3, 1), Polygon(1, 3, 2), Polygon(2, 3, 0)]
+                )
+            }
+            #expect(throws: Mesh<Space>.Error.insideOut) { try pyramid(5 * 0x1p-41).union(.empty) }
+            #expect(throws: Never.self) { try pyramid(4 * 0x1p-41).union(.empty) }
+        }
+
+        @Test
+        func `a plane whose unchecked normal is zero cuts nothing, with an error`() throws {
+            let plane = try Plane<Double>(normal: Vector.Unit(_unchecked: .zero), offset: 0.5)
+            #expect(throws: Mesh<Space>.Error.withoutExtent) { try Self.cube(0, 0, 0).cut(by: plane) }
+            let nowhere = try Plane<Double>(normal: Vector.Unit(_unchecked: Vector(x: .nan, y: 0, z: 1)), offset: 0.5)
+            #expect(throws: Mesh<Space>.Error.nonfinite) { try Self.cube(0, 0, 0).cut(by: nowhere) }
+        }
+
+        @Test
+        func `a plane whose unchecked normal is short cuts a solid where a plane of length one does`() throws {
+            let (box, normal) = (Self.box(-1, -1, -1, 2, 2, 2), try Vector<3, Double>(x: 1, y: 2, z: 2).unit.vector)
+            func volumes(_ plane: Plane<Double>) throws -> [Double] {
+                let parts = try box.cut(by: plane, position: { $0 }, vertex: \.position)
+                return [try parts.front.welded.volume(), try parts.behind.welded.volume()]
+            }
+            let short = Vector<3, Double>.Unit(_unchecked: normal.scaled(by: 0x1p-8))
+            let expected = try volumes(Plane(normal: normal.unit, offset: 0.25))
+            #expect(expected[0] < expected[1])
+            #expect(try zip(volumes(Plane(normal: short, offset: 0x1p-10)), expected).allSatisfy { Self.isNear($0, $1) })
         }
 
         @Test

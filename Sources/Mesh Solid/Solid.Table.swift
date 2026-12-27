@@ -2,10 +2,11 @@
     extension Solid {
         struct Table {
             private(set) var keys: [SIMD3<Int>] = []
-            private var slots: [Int32]
+            private var slots: [Int]
 
             init(capacity: Int = 32) {
-                slots = Array(repeating: -1, count: 1 << (Int.bitWidth - (2 * Swift.max(capacity, 8)).leadingZeroBitCount))
+                let width = Int.bitWidth - capacity.leadingZeroBitCount
+                slots = Array(repeating: -1, count: Swift.max(32, 1 << Swift.min(width + 1, 40)))
                 keys.reserveCapacity(capacity)
             }
         }
@@ -19,27 +20,35 @@
             return mixed ^ mixed >> 32
         }
 
-        private func slot(_ key: SIMD3<Int>) -> Int {
+        private func number(at slot: Int) -> Int { slots[slot] }
+
+        private mutating func fill(_ slot: Int, with number: Int) { slots[slot] = number }
+
+        private func find(_ key: SIMD3<Int>) -> (slot: Int, number: Int) {
             let mask = slots.count &- 1
             var slot = Int(truncatingIfNeeded: Self.mixed(key)) & mask
-            while slots[slot] >= 0, keys[Int(slots[slot])] != key { slot = (slot &+ 1) & mask }
-            return slot
+            var number = number(at: slot)
+            while number >= 0, keys[number] != key {
+                slot = (slot &+ 1) & mask
+                number = self.number(at: slot)
+            }
+            return (slot, number)
         }
 
         subscript(key: SIMD3<Int>) -> Int? {
-            let number = slots[slot(key)]
-            return number < 0 ? nil : Int(number)
+            let number = find(key).number
+            return number < 0 ? nil : number
         }
 
         mutating func insert(_ key: SIMD3<Int>) -> (number: Int, isNew: Bool) {
-            let place = slot(key)
-            guard slots[place] < 0 else { return (Int(slots[place]), false) }
+            let (slot, known) = find(key)
+            guard known < 0 else { return (known, false) }
             let number = keys.count
-            slots[place] = Int32(number)
+            fill(slot, with: number)
             keys.append(key)
             if 2 * keys.count > slots.count {
                 slots = Array(repeating: -1, count: 4 * slots.count)
-                for (place, key) in keys.enumerated() { slots[slot(key)] = Int32(place) }
+                for (number, key) in keys.enumerated() { fill(find(key).slot, with: number) }
             }
             return (number, true)
         }

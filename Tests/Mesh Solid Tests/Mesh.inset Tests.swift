@@ -256,6 +256,28 @@
             }
             #expect(throws: Mesh<Space>.Error.withoutExtent) { try box.inset(by: .infinity) }
         }
+
+        @Test
+        func `an inset that blends its vertices refuses an endless distance, an open surface and a face turned around`() throws {
+            func inset(_ mesh: Mesh<Space>, by distance: Double) throws -> Mesh<Space> {
+                try mesh.inset(by: distance, position: { $0 }, vertex: \.position)
+            }
+            let cube = Self.cube(0, 0, 0)
+            #expect(throws: Mesh<Space>.Error.withoutExtent) { try inset(cube, by: .infinity) }
+            #expect(throws: Mesh<Space>.Error.cancelled) {
+                try cube.inset(by: .infinity, position: { $0 }, vertex: \.position, isCancelled: { true })
+            }
+            let open = try Mesh(vertices: cube.vertices, faces: Array(cube.faces.dropFirst()))
+            #expect(throws: Mesh<Space>.Error.notWatertight) { try inset(open, by: 0.1) }
+            let turned = try Mesh(vertices: cube.vertices, faces: Array(cube.reversed.faces.prefix(1) + cube.faces.dropFirst()))
+            #expect(throws: Mesh<Space>.Error.windingsDisagree) { try inset(turned, by: 0.1) }
+        }
+
+        @Test
+        func `an inset of a box and one turned inside out that overlap has no inside to keep, and says so`() throws {
+            let both = Self.box(0.5, 1.25, 0, 1.5, 1.25, 0.75).reversed.appending(Self.box(1.5, 1, 0.25, 1, 1.75, 1.25))
+            #expect(throws: Mesh<Space>.Error.crossesItself) { try both.inset(by: 0.125) }
+        }
     }
 
     extension `Mesh Tests` {
