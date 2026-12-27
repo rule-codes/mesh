@@ -74,5 +74,50 @@
                 #expect(up.isSame(as: down))
             }
         }
+
+        @Test
+        func `a plane keeps the way it faces where a product of two sides is too small for a double`() throws {
+            func site(_ x: Double, _ y: Double, _ z: Double) -> Solid.Site { Self.site(x, y, z, scale: 1100) }
+            let steep = try #require(Solid.Flat.through(site(0, 0, 0), site(1, 0x1p-800, 0), site(0, 0, 0x1p-300), scale: 1100))
+            #expect(!steep.key.normal.x.isNegative && !steep.key.normal.x.isZero)
+            #expect(steep.side(site(0, 1, 0)) == -1)
+            let level = try #require(Solid.Flat.through(site(0, 0, 0), site(0, 1, 0x1p-1000), site(0x1p-300, 0, 0), scale: 1100))
+            #expect(level.key.normal.x.isZero && !level.key.normal.y.isNegative)
+            #expect(level.side(site(0, 0, 1)) == -1)
+        }
+
+        @Test
+        func `the height of a point over a plane grows with its distance, and planes at two heights are apart`() {
+            let flat = Solid.Flat(facing: Place(0, 0, 1), through: Self.site(0, 0, 0.5))
+            #expect(flat.fine.height(of: Self.site(3, 1, 2).rough.place) == 1.5 * flat.near.normal.z)
+            #expect(flat.near.height(of: Place(3, 1, 2)) == 1.5 * flat.near.normal.z)
+            #expect(flat.near.normal.z == 0.5)
+            let (higher, leaning) = (Solid.Flat(facing: Place(0, 0, 1), through: Self.site(0, 0, 0.75)), Solid.Flat(facing: Place(0, 1, 8), through: Self.site(0, 0, 0.5)))
+            #expect(flat.fine.isApart(from: higher.fine, axis: 2) && flat.fine.isApart(from: leaning.fine, axis: 2))
+            #expect(!flat.fine.isApart(from: Solid.Flat(facing: Place(0, 0, -3), through: Self.site(7, 5, 0.5)).fine, axis: 2))
+        }
+
+        @Test
+        func `a point lies on a segment between its ends, whichever way the segment runs`() {
+            let flat = Solid.Flat(facing: Place(0, 0, 1), through: Self.site(0, 0, 0))
+            let sites = [Self.site(0, 0, 0), Self.site(4, 2, 0), Self.site(2, 1, 0), Self.site(6, 3, 0), Self.site(-2, -1, 0), Self.site(2, 1.5, 0)]
+            for segment in [Solid.Edge(0, 1), Solid.Edge(1, 0)] {
+                #expect(sites.indices.filter { flat.lies($0, on: segment, sites) } == [2])
+            }
+        }
+
+        @Test
+        func `points that round to one place are still told apart by their order`() {
+            let flat = Solid.Flat(facing: Place(0, 0, 1), through: Self.site(0, 0, 0))
+            func site(_ x: Integer, _ y: Integer) -> Solid.Site { Solid.Site(Solid.Homogeneous(x: x, y: y, z: .zero, w: .one), scale: 60) }
+            let one = Integer(1) << 60
+            let (first, higher, farther) = (site(one, one), site(one, one + .one), site(one + .one, one))
+            #expect(first.near == higher.near && first.near == farther.near)
+            #expect(!first.isSame(as: higher) && first.isSame(as: site(one, one)))
+            #expect(flat.precedes(first, higher) && !flat.precedes(higher, first))
+            #expect(flat.precedes(higher, farther) && !flat.precedes(farther, higher))
+            #expect(flat.precedes(first, higher, from: first, to: higher) && !flat.precedes(higher, first, from: first, to: higher))
+            #expect(flat.precedes(farther, first, from: farther, to: first))
+        }
     }
 #endif

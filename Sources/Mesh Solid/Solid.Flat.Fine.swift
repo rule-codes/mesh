@@ -54,7 +54,7 @@
         }
 
         private static func isPlain(_ size: SIMD3<Double>) -> Bool {
-            (size.x == 0 || size.x > least) && (size.y == 0 || size.y > least) && (size.z == 0 || size.z > least)
+            (size.y == 0 || size.y > least) && (size.z == 0 || size.z > least)
         }
 
         func height(of place: Solid.Twofold) -> Double { (normal.dot(place) - offset).high.x }

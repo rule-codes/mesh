@@ -79,5 +79,26 @@
             #expect(centre.near == SIMD3(repeating: 1 / 3.0))
             #expect(centre.point.isSamePoint(as: Solid.Homogeneous(x: Integer(16), y: Integer(16), z: Integer(16), w: Integer(3))))
         }
+
+        @Test
+        func `the quick place of a meeting is within its stated reach of the exact point`() throws {
+            func site(_ x: Double, _ y: Double, _ z: Double) -> Solid.Site { Solid.Site(exactly: SIMD3(x, y, z), scale: 60) }
+            let (one, two, three) = (site(0.3, 0.1, -0.7), site(0.9, -0.4, 0.8), site(-0.2, 0.6, 0.1))
+            let flats = [SIMD3(1, 2, 3), SIMD3(-3, 1, 1), SIMD3(2, 5, -4)].map { Solid.Flat(facing: $0, through: three) }
+            let other = Solid.Flat(facing: SIMD3(1, 1, 7), through: three)
+            let meetings: [Solid.Meeting] = [
+                .planes(flats[0], flats[1], other), .segment(one, two, flats[0]), .middle(one, two), .centre(one, two, three),
+            ]
+            for meeting in meetings {
+                let quick = try #require(meeting.rough)
+                let exact = Solid.Site(meeting.point, scale: 60)
+                #expect((quick.place - exact.rough.place).size.max() <= quick.reach + exact.rough.reach)
+                #expect(quick.reach < 0x1p-80)
+                #expect(!Solid.Site.at(meeting, scale: 60).isWhole)
+            }
+            let corner = Solid.Site.at(.planes(flats[0], flats[1], other), scale: 60)
+            #expect(corner.lies(on: flats[0]) && corner.lies(on: flats[1]) && corner.lies(on: other) && !corner.lies(on: flats[2]))
+            #expect(corner.isSame(as: three) && three.isWhole)
+        }
     }
 #endif
