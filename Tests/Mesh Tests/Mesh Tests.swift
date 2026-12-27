@@ -74,8 +74,8 @@ extension `Mesh Tests` {
         @Test
         func `A face resolves to the polygon of its vertices`() throws {
             let mesh = try Mesh(vertices: ["a", "b", "c", "d"], faces: [Polygon(0, 1, 2), Polygon(3, 2, 1, 0)])
-            #expect(mesh.polygon(at: 0).vertices == ["a", "b", "c"])
-            #expect(mesh.polygon(at: 1).vertices == ["d", "c", "b", "a"])
+            #expect(try mesh.polygon(at: 0).vertices == ["a", "b", "c"])
+            #expect(try mesh.polygon(at: 1).vertices == ["d", "c", "b", "a"])
         }
 
         @Test
@@ -150,7 +150,7 @@ extension `Mesh Tests` {
             #expect(welded.faces.map(\.vertices) == [[0, 1, 2], [0, 1, 3], [1, 1, 2]])
             #expect(welded.welded == welded)
             for face in `Mesh Tests`.faces(mesh) {
-                #expect(welded.polygon(at: face) == mesh.polygon(at: face))
+                #expect(try welded.polygon(at: face) == mesh.polygon(at: face))
             }
         }
 
@@ -270,7 +270,7 @@ extension `Mesh Tests` {
         }
 
         @Test
-        func `An open grid has one more line of vertices than cells in each direction`() {
+        func `An open grid has one more line of vertices than cells in each direction`() throws {
             let grid = Mesh(columns: 3, rows: 2) { column, row in Cell(column: column, row: row) }
             #expect(grid.vertices.count == 4 * 3)
             #expect(grid.faces.count == 3 * 2)
@@ -278,7 +278,7 @@ extension `Mesh Tests` {
             #expect(grid.vertices[1] == Cell(column: 1, row: 0))
             #expect(grid.vertices[4] == Cell(column: 0, row: 1))
             #expect(
-                grid.polygon(at: 4).vertices == [
+                try grid.polygon(at: 4).vertices == [
                     Cell(column: 1, row: 1), Cell(column: 2, row: 1), Cell(column: 2, row: 2), Cell(column: 1, row: 2),
                 ]
             )
@@ -328,7 +328,7 @@ extension `Mesh Tests` {
         }
 
         @Test(arguments: [(3, 3), (8, 5), (24, 12)] as [(Cardinal, Cardinal)])
-        func `A torus is a closed surface of genus one around the z axis`(segments: Cardinal, sides: Cardinal) {
+        func `A torus is a closed surface of genus one around the z axis`(segments: Cardinal, sides: Cardinal) throws {
             let torus = Mesh<Position>.torus(major: 3, minor: 1, segments: segments, sides: sides)
             let (around, across) = (Int(bitPattern: segments), Int(bitPattern: sides))
             let count = around * across
@@ -351,7 +351,7 @@ extension `Mesh Tests` {
                 #expect(normal.dot(fromCircle) > 0.5)
             }
             for (face, normal) in zip(`Mesh Tests`.faces(torus), torus.normals(per: .face)) {
-                let corner = torus.polygon(at: face).vertices[0]
+                let corner = try torus.polygon(at: face).vertices[0]
                 let radial = (corner.x * corner.x + corner.y * corner.y).squareRoot()
                 let outward = Vector<3, Double>(
                     x: corner.x - 3 * corner.x / radial,
@@ -366,8 +366,8 @@ extension `Mesh Tests` {
         func `A sphere is a closed surface of genus zero with one vertex at each pole`(
             meridians: Cardinal,
             parallels: Cardinal
-        ) {
-            let sphere = Mesh<Position>.sphere(radius: 2, meridians: meridians, parallels: parallels)
+        ) throws {
+            let sphere = try Mesh<Position>.sphere(radius: 2, meridians: meridians, parallels: parallels)
             let around = Int(bitPattern: meridians)
             let bands = Int(bitPattern: parallels)
             #expect(sphere.vertices.count == around * (bands - 1) + 2)
@@ -383,7 +383,7 @@ extension `Mesh Tests` {
             }
             for (face, normal) in zip(`Mesh Tests`.faces(sphere), sphere.normals(per: .face)) {
                 #expect(abs(`Mesh Tests`.length(normal) - 1) < 1e-12)
-                for corner in sphere.polygon(at: face).vertices { #expect(normal.dot(corner.coordinates) > 0) }
+                for corner in try sphere.polygon(at: face).vertices { #expect(normal.dot(corner.coordinates) > 0) }
             }
         }
     }
@@ -536,12 +536,12 @@ extension `Mesh Tests` {
         }
 
         @Test
-        func `The body and the lid face away from the axis, the cover up and the bottom down`() {
+        func `The body and the lid face away from the axis, the cover up and the bottom down`() throws {
             let divisions = 6
             let teapot = Mesh<Position>.teapot(divisions: 6)
             let normals: [Vector<3, Double>] = teapot.normals(per: .face)
             for face in faces(of: 4..<12, divisions: divisions) {
-                let centre = centre(teapot.polygon(at: `Mesh Tests`.faces(teapot)[face]))
+                let centre = try centre(teapot.polygon(at: `Mesh Tests`.faces(teapot)[face]))
                 #expect(normals[face].x * centre.x + normals[face].y * centre.y > 0)
             }
             for face in faces(of: 24..<28, divisions: divisions) { #expect(normals[face].z > 0) }
@@ -549,12 +549,12 @@ extension `Mesh Tests` {
         }
 
         @Test
-        func `The handle and the spout face away from the plane y = 0, each half the mirror image of the other`() {
+        func `The handle and the spout face away from the plane y = 0, each half the mirror image of the other`() throws {
             let divisions = 6
             let teapot = Mesh<Position>.teapot(divisions: 6)
             let areas: [Vector<3, Double>] = teapot.areas()
             for face in faces(of: 12..<18, divisions: divisions) {
-                let centre = centre(teapot.polygon(at: `Mesh Tests`.faces(teapot)[face]))
+                let centre = try centre(teapot.polygon(at: `Mesh Tests`.faces(teapot)[face]))
                 #expect(areas[face].y * centre.y > 0)
             }
             for pair in [12, 14, 16, 18] {
@@ -710,11 +710,11 @@ extension `Mesh Tests` {
 
         @Test
         func `Gaps within the tolerance close and ambiguous gaps are refused`() throws {
-            let sphere = Mesh<Position>.sphere(radius: 1 as Double, meridians: 8, parallels: 4)
-            let loose = Mesh(
+            let sphere = try Mesh<Position>.sphere(radius: 1 as Double, meridians: 8, parallels: 4)
+            let loose = try Mesh(
                 sphere.faces.indices.map { number in
                     let shift = Double(number % 3) * 1e-6
-                    return sphere.polygon(at: Index(_unchecked: Ordinal(UInt(number))))
+                    return try sphere.polygon(at: Index(_unchecked: Ordinal(UInt(number))))
                         .map { Position(x: $0.x + shift, y: $0.y, z: $0.z) }
                 }
             )

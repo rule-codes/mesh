@@ -146,7 +146,7 @@
         func `the vertices of an inset know their face and their place on it`() throws {
             let outline: [(Double, Double)] = [(0, 0), (8, 0), (8, 1), (4, 1), (4, 4), (0, 4)]
             let solid = try Self.prism(outline, height: 4)
-            let named = Mesh(solid.faces.indices.map { number in solid.polygon(at: Index(_unchecked: Ordinal(UInt(number)))) })
+            let named = try Mesh(solid.faces.indices.map { number in try solid.polygon(at: Index(_unchecked: Ordinal(UInt(number)))) })
             let result = try named.inset(
                 by: 0.6,
                 position: { $0 },
@@ -160,7 +160,7 @@
             for face in result.faces {
                 let corners = face.vertices.map { result.vertices[$0] }
                 #expect(corners.allSatisfy { $0.1 == corners[0].1 })
-                let before = solid.polygon(at: Index(_unchecked: Ordinal(UInt(corners[0].1)))).vertices
+                let before = try solid.polygon(at: Index(_unchecked: Ordinal(UInt(corners[0].1)))).vertices
                 let normal = (before[1].coordinates - before[0].coordinates).cross(before[2].coordinates - before[1].coordinates)
                 for corner in corners {
                     #expect(abs(abs((corner.0.coordinates - before[0].coordinates).dot(normal) / normal.length) - 0.6) < 1e-9)

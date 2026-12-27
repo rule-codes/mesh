@@ -112,7 +112,7 @@ struct `Mesh.Sampler Tests` {
 
     @Test
     func `Values given per vertex are interpolated with the weights`() throws {
-        let mesh = Mesh<Position>.sphere(radius: 2, meridians: 12, parallels: 8)
+        let mesh = try Mesh<Position>.sphere(radius: 2, meridians: 12, parallels: 8)
         let sampler = try #require(Sampler(mesh))
         let normals: [Vector<3, Double>] = mesh.normals(per: .vertex)
         var generator = Mixer(state: 5)

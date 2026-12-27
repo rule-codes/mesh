@@ -86,8 +86,8 @@ extension `Mesh Tests`.Outline {
 
 extension `Mesh Tests`.Outline {
     @Test
-    func `A closed surface has no outline`() {
-        #expect(Mesh<Point<3, Double>>.sphere(radius: 1, meridians: 8, parallels: 5).outline.isEmpty)
+    func `A closed surface has no outline`() throws {
+        #expect(try Mesh<Point<3, Double>>.sphere(radius: 1, meridians: 8, parallels: 5).outline.isEmpty)
         #expect(Mesh<Point<3, Double>>.torus(major: 2, minor: 1, segments: 8, sides: 6).outline.isEmpty)
         #expect(Mesh.box(lower: Point<3, Double>(x: 0, y: 0, z: 0), upper: Point(x: 1, y: 2, z: 3)).outline.isEmpty)
         #expect(Mesh<Plane>.empty.outline.isEmpty)

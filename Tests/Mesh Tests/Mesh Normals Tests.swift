@@ -31,8 +31,8 @@ extension `Mesh Tests` {
         }
 
         @Test(arguments: [(3, 2), (8, 5), (24, 12), (48, 24), (192, 96)])
-        func `Every vertex normal of a sphere is its direction from the centre`(meridians: Int, parallels: Int) {
-            let sphere = Mesh<Position>.sphere(
+        func `Every vertex normal of a sphere is its direction from the centre`(meridians: Int, parallels: Int) throws {
+            let sphere = try Mesh<Position>.sphere(
                 radius: 1.5,
                 meridians: Cardinal(UInt(meridians)),
                 parallels: Cardinal(UInt(parallels))
@@ -92,19 +92,19 @@ extension `Mesh Tests` {
         }
 
         @Test
-        func `The triangle count is what triangulating gives, for faces of any size`() {
-            let sphere = Mesh<Position>.sphere(radius: 1, meridians: 8, parallels: 5)
+        func `The triangle count is what triangulating gives, for faces of any size`() throws {
+            let sphere = try Mesh<Position>.sphere(radius: 1, meridians: 8, parallels: 5)
             #expect(sphere.triangles == Cardinal(UInt(sphere.triangulated.faces.count)))
             #expect(Mesh<Position>.empty.triangles == 0)
         }
 
         @Test
-        func `A mesh of polygons gives each its own vertices, in order`() {
+        func `A mesh of polygons gives each its own vertices, in order`() throws {
             let mesh = Mesh(Self.quads)
             #expect(mesh.vertices.count == 12)
             #expect(mesh.faces.count == 3)
             for (index, quad) in Self.quads.enumerated() {
-                #expect(mesh.polygon(at: Index(_unchecked: Ordinal(UInt(index)))) == quad)
+                #expect(try mesh.polygon(at: Index(_unchecked: Ordinal(UInt(index)))) == quad)
             }
             #expect(Mesh<Position>([]) == .empty)
         }
@@ -119,8 +119,8 @@ extension `Mesh Tests` {
         }
 
         @Test
-        func `Smoothed face normals on a sphere are unit and point outward`() {
-            let sphere = Mesh<Position>.sphere(radius: 2, meridians: 24, parallels: 12)
+        func `Smoothed face normals on a sphere are unit and point outward`() throws {
+            let sphere = try Mesh<Position>.sphere(radius: 2, meridians: 24, parallels: 12)
             let normals: [Vector<3, Double>] = sphere.normals(per: .face, from: .vertex)
             #expect(normals.count == sphere.faces.count)
             for (face, normal) in zip(sphere.faces, normals) {
