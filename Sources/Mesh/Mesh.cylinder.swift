@@ -29,18 +29,19 @@ extension Mesh {
         let count = sections.count
         guard count >= (seam == .closed ? 3 : 2) else { throw .withoutExtent }
         let whole = Mesh(sections)
-        let places = zip(whole.areas(), sections).map { normal, section in
-            let sum = section.vertices.reduce(Vector<3, Scalar>(repeating: 0)) { $0 + $1.coordinates }
-            return (normal: normal, centre: sum.scaled(by: 1 / Scalar(section.vertices.count)))
+        let rings = zip(zip(whole.faces, sections), whole.areas()).map { ring, normal in
+            let sum = ring.1.vertices.reduce(Vector<3, Scalar>(repeating: 0)) { $0 + $1.coordinates }
+            let centre = sum.scaled(by: 1 / Scalar(ring.1.vertices.count))
+            return (numbers: ring.0, points: ring.1, normal: normal, centre: centre)
         }
-        let turns = zip(places, places.dropFirst() + (seam == .closed ? places.prefix(1) : [])).map { from, to in
+        let ends = seam == .closed ? rings.dropFirst() + rings.prefix(1) : rings.dropFirst()
+        let turns = zip(rings, ends).lazy.map { from, to in
             let travel = to.centre - from.centre
             return (from: from.normal.dot(travel), to: to.normal.dot(travel))
         }
         let isForward = turns.allSatisfy { $0.from > 0 && $0.to > 0 }
         guard isForward || turns.allSatisfy({ $0.from < 0 && $0.to < 0 }) else { throw .sectionsDisagree }
         var faces: [Polygon<Index<Vertex>>] = []
-        let rings = zip(whole.faces, sections).map { (numbers: $0, points: $1) }
         for (number, ring) in rings.enumerated() {
             let cap = try Self(filling: ring.points, within: limit)
             if seam == .open, number == 0 { faces += cap.reversed.faces }
@@ -48,11 +49,11 @@ extension Mesh {
                 faces += cap.faces.map { face in face.map { ring.numbers.vertices[$0] } }
             }
         }
-        for (from, to) in zip(rings, rings.dropFirst() + (seam == .closed ? rings.prefix(1) : [])) {
+        for (from, to) in zip(rings, ends) {
             faces +=
                 from.points.vertices.count == to.points.vertices.count
                 ? Self.band(from: from.numbers, to: to.numbers)
-                : Self.lace(from: from, to: to)
+                : Self.lace(from: (from.numbers, from.points), to: (to.numbers, to.points))
         }
         let made = try Self(validated: whole.vertices, faces: faces).solid()
         self = isForward ? made : made.reversed
