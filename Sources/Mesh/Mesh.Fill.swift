@@ -7,11 +7,10 @@ extension Mesh {
         filling outline: Polygon<Vertex>,
         holes: [Polygon<Vertex>] = []
     ) throws(Error) where Vertex == Point<2, Scalar> {
-        let fill = try Fill([outline] + holes)
-        let triangles = try fill.triangles()
+        let triangles = try Fill(outline, holes: holes).triangles()
         self.init(
-            validated: fill.points,
-            faces: triangles.map { Polygon(Self.index($0.0), Self.index($0.1), Self.index($0.2)) }
+            validated: outline.vertices + holes.flatMap { $0.vertices },
+            faces: triangles.map { Polygon(Self.index($0.index), Self.index($1.index), Self.index($2.index)) }
         )
     }
 
@@ -22,15 +21,15 @@ extension Mesh {
         within limit: Scalar
     ) throws(Error) where Vertex == Point<3, Scalar> {
         guard limit >= 0, limit.isFinite else { throw .invalidTolerance }
-        let origin = outline.vertices[0].coordinates
-        let normal = Self.unit(Mesh([outline]).areas()[0])
+        let origin = outline.first.coordinates
+        let normal = Self.unit(Mesh([outline]).areas().reduce(Vector(repeating: 0), +))
         guard normal != Vector(repeating: 0) else { throw .outlineCrossesItself }
         let across = Self.perpendicular(to: normal)
         let up = normal.cross(across)
         func flat(_ polygon: Polygon<Vertex>) throws(Error) -> Polygon<Point<2, Scalar>> {
             try polygon.map { point throws(Error) in
                 let offset = point.coordinates - origin
-                guard abs(offset.dot(normal)) <= limit else { throw .notPlanar }
+                guard offset.dot(normal).magnitude <= limit else { throw .notPlanar }
                 return Point(x: offset.dot(across), y: offset.dot(up))
             }
         }
@@ -54,7 +53,7 @@ extension Mesh {
     internal static func perpendicular<Scalar: BinaryFloatingPoint>(
         to normal: Vector<3, Scalar>
     ) -> Vector<3, Scalar> {
-        let (x, y, z) = (abs(normal.x), abs(normal.y), abs(normal.z))
+        let (x, y, z) = (normal.x.magnitude, normal.y.magnitude, normal.z.magnitude)
         let axis: Vector<3, Scalar> =
             x <= y && x <= z ? Vector(x: 1, y: 0, z: 0) : y <= z ? Vector(x: 0, y: 1, z: 0) : Vector(x: 0, y: 0, z: 1)
         return unit(axis.cross(normal))
@@ -65,40 +64,51 @@ extension Mesh {
 
     @usableFromInline
     internal struct Fill<Scalar: BinaryFloatingPoint> {
-        @usableFromInline let points: [Plane]
-        @usableFromInline let loops: [[Int]]
+        @usableFromInline let outline: [Corner]
+        @usableFromInline let holes: [[Corner]]
 
         @inlinable
-        init(_ polygons: [Polygon<Plane>]) throws(Error) {
-            var points: [Plane] = []
-            var loops: [[Int]] = []
-            points.reserveCapacity(polygons.reduce(0) { $0 + $1.vertices.count })
-            loops.reserveCapacity(polygons.count)
-            for polygon in polygons {
-                let corners = polygon.vertices
-                guard corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { throw .outlineCrossesItself }
-                let loop = Array(points.count..<(points.count + corners.count))
-                points += corners
-                let area = zip(corners, corners.dropFirst()).reduce(Scalar(0)) { sum, edge in
-                    sum + Self.side(corners[0], edge.0, edge.1)
-                }
-                loops.append(loops.isEmpty == (area > 0) ? loop : loop.reversed())
+        init(_ outline: Polygon<Plane>, holes: [Polygon<Plane>]) throws(Error) {
+            guard Self.isFinite(outline), holes.allSatisfy(Self.isFinite) else { throw .outlineCrossesItself }
+            let outer = outline.vertices.enumerated().map { (index: $0, point: $1) }
+            var start = outer.count
+            self.outline = Self.area(outer) > 0 ? outer : outer.reversed()
+            self.holes = holes.map { hole in
+                let loop = hole.vertices.enumerated().map { (index: start &+ $0, point: $1) }
+                start &+= loop.count
+                return Self.area(loop) > 0 ? loop.reversed() : loop
             }
-            self.points = points
-            self.loops = loops
             try validate()
         }
 
         @inlinable
-        init(points: [Plane], loops: [[Int]]) {
-            self.points = points
-            self.loops = loops
+        init(outline: [Corner], holes: [[Corner]]) {
+            self.outline = outline
+            self.holes = holes
         }
     }
 }
 
 extension Mesh.Fill {
     @usableFromInline typealias Plane = Point<2, Scalar>
+    @usableFromInline typealias Corner = (index: Int, point: Plane)
+    @usableFromInline typealias Trio = (Corner, Corner, Corner)
+    @usableFromInline typealias Edge = (start: Corner, end: Corner)
+    @usableFromInline typealias Tip = (before: Int, here: Int, after: Int, score: Scalar, blocker: Int?)
+
+    @inlinable
+    static func isFinite(_ polygon: Polygon<Plane>) -> Bool {
+        polygon.vertices.allSatisfy { $0.x.isFinite && $0.y.isFinite }
+    }
+
+    @inlinable
+    static func area(_ loop: [Corner]) -> Scalar {
+        loop.prefix(1).reduce(0) { _, first in
+            zip(loop.dropFirst(), loop.dropFirst(2)).reduce(0) { sum, edge in
+                sum + side(first.point, edge.0.point, edge.1.point)
+            }
+        }
+    }
 
     @inlinable
     static func side(_ a: Plane, _ b: Plane, _ c: Plane) -> Scalar {
@@ -133,36 +143,37 @@ extension Mesh.Fill {
     }
 
     @inlinable
-    static func edges(_ loop: [Int]) -> [(start: Int, end: Int)] {
+    static func edges(_ loop: [Corner]) -> [Edge] {
         zip(loop, loop.dropFirst() + loop.prefix(1)).map { (start: $0, end: $1) }
     }
 
     @inlinable
-    func contains(_ loop: [Int], _ point: Plane) -> Bool {
-        var inside = false
-        for edge in Self.edges(loop) {
-            let (a, b) = (points[edge.start], points[edge.end])
-            guard (a.y > point.y) != (b.y > point.y) else { continue }
-            if a.x.interpolated(to: b.x, at: (point.y - a.y) / (b.y - a.y)) > point.x { inside.toggle() }
+    static func contains(_ loop: [Corner], _ point: Plane) -> Bool {
+        !edges(loop).count { edge in
+            let (a, b) = (edge.start.point, edge.end.point)
+            return (a.y > point.y) != (b.y > point.y)
+                && a.x.interpolated(to: b.x, at: (point.y - a.y) / (b.y - a.y)) > point.x
         }
-        return inside
+        .isMultiple(of: 2)
     }
 
     @inlinable
     func validate() throws(Mesh.Error) {
-        let edges = loops.flatMap(Self.edges).sorted {
-            Swift.min(points[$0.start].x, points[$0.end].x) < Swift.min(points[$1.start].x, points[$1.end].x)
+        var edges = holes.reduce(into: Self.edges(outline)) { $0 += Self.edges($1) }
+        edges.sort {
+            Swift.min($0.start.point.x, $0.end.point.x) < Swift.min($1.start.point.x, $1.end.point.x)
         }
-        for (position, first) in edges.enumerated() {
-            let (a, b) = (points[first.start], points[first.end])
+        for position in edges.indices {
+            let first = edges[position]
+            let (a, b) = (first.start.point, first.end.point)
             guard a != b else { throw .outlineCrossesItself }
-            for second in edges[(position + 1)...] {
-                let (c, d) = (points[second.start], points[second.end])
+            for second in edges[position...].dropFirst() {
+                let (c, d) = (second.start.point, second.end.point)
                 guard Swift.min(c.x, d.x) <= Swift.max(a.x, b.x) else { break }
                 let crosses =
-                    if first.end == second.start {
+                    if first.end.index == second.start.index {
                         Self.folds(a, b, d)
-                    } else if second.end == first.start {
+                    } else if second.end.index == first.start.index {
                         Self.folds(c, d, b)
                     } else {
                         Self.meet(a, b, c, d)
@@ -170,11 +181,12 @@ extension Mesh.Fill {
                 guard !crosses else { throw .outlineCrossesItself }
             }
         }
-        for (number, hole) in loops.enumerated().dropFirst() {
-            let point = points[hole[0]]
-            guard contains(loops[0], point) else { throw .holeOutsideOutline }
-            for (other, loop) in loops.enumerated().dropFirst() where other != number {
-                guard !contains(loop, point) else { throw .holeOutsideOutline }
+        for (number, hole) in holes.enumerated() {
+            for (_, point) in hole.prefix(1) {
+                guard Self.contains(outline, point) else { throw .holeOutsideOutline }
+                for (other, loop) in holes.enumerated() where other != number {
+                    guard !Self.contains(loop, point) else { throw .holeOutsideOutline }
+                }
             }
         }
     }
@@ -185,91 +197,113 @@ extension Mesh.Fill {
     }
 
     @inlinable
-    func opens(_ ring: [Int], at position: Int, toward point: Plane) -> Bool {
-        let here = points[ring[position]]
-        let previous = points[ring[(position + ring.count - 1) % ring.count]]
-        let next = points[ring[(position + 1) % ring.count]]
-        let (ahead, behind) = (Self.side(here, next, point) > 0, Self.side(previous, here, point) > 0)
-        return Self.side(previous, here, next) > 0 ? ahead && behind : ahead || behind
+    static func opens(_ previous: Plane, _ here: Plane, _ next: Plane, toward point: Plane) -> Bool {
+        let (ahead, behind) = (side(here, next, point) > 0, side(previous, here, point) > 0)
+        return side(previous, here, next) > 0 ? ahead && behind : ahead || behind
     }
 
     @inlinable
-    func bridged() throws(Mesh.Error) -> [Int] {
-        var ring = loops[0]
-        var pending = loops.dropFirst().map { hole in
-            let first = hole.indices.reduce(0) { points[hole[$1]].x > points[hole[$0]].x ? $1 : $0 }
-            return Array(hole[first...] + hole[..<first])
-        }
-        .sorted { points[$0[0]].x < points[$1[0]].x }
-        while let hole = pending.popLast() {
-            let from = points[hole[0]]
-            let walls = ([ring, hole] + pending).flatMap(Self.edges).map { (points[$0.start], points[$0.end]) }
-            let near = ring.indices.sorted {
-                points[ring[$0]].distance(to: from) < points[ring[$1]].distance(to: from)
+    func bridged() throws(Mesh.Error) -> [Corner] {
+        var ring = outline
+        var pending = holes.compactMap { hole in
+            hole.max { $0.point.x < $1.point.x }.map { first in
+                let loop = Array(hole.drop { $0.point.x < first.point.x }) + hole.prefix { $0.point.x < first.point.x }
+                return (first: first, loop: loop, edges: Self.edges(loop))
             }
-            let found = near.first { position in
-                let to = points[ring[position]]
-                return opens(ring, at: position, toward: from)
-                    && walls.allSatisfy { a, b in
-                        a == from || b == from || a == to || b == to || !Self.meet(from, to, a, b)
+        }
+        .sorted { $0.first.point.x < $1.first.point.x }
+        while let (first, hole, rim) = pending.popLast() {
+            let from = first.point
+            let edges = Self.edges(ring)
+            let walls = pending.reduce(into: edges + rim) { $0 += $1.edges }
+            let near = zip(edges.suffix(1) + edges.dropLast(), edges).enumerated()
+                .map { offset, sides in
+                    let (previous, here, next) = (sides.0.start.point, sides.1.start.point, sides.1.end.point)
+                    return (offset: offset, previous: previous, here: here, next: next, distance: here.distance(to: from))
+                }
+                .sorted { $0.distance < $1.distance }
+            let found = near.first { _, previous, to, next, _ in
+                Self.opens(previous, to, next, toward: from)
+                    && walls.allSatisfy { wall in
+                        let (a, b) = (wall.start.point, wall.end.point)
+                        return a == from || b == from || a == to || b == to || !Self.meet(from, to, a, b)
                     }
             }
             guard let found else { throw .outlineCrossesItself }
-            ring = ring[...found] + hole + [hole[0]] + ring[found...]
+            var joined: [Corner] = []
+            joined.reserveCapacity(ring.count + hole.count + 2)
+            for (place, corner) in ring.enumerated() {
+                joined.append(corner)
+                if place == found.offset { joined += hole + [first, corner] }
+            }
+            ring = joined
         }
         return ring
     }
 
     @inlinable
-    func triangles() throws(Mesh.Error) -> [(Int, Int, Int)] {
-        try ears(of: bridged())
+    func triangles() throws(Mesh.Error) -> [Trio] {
+        try Self.ears(of: bridged())
     }
 
     @inlinable
-    func ears(of ring: [Int]) throws(Mesh.Error) -> [(Int, Int, Int)] {
-        let count = ring.count
-        var made: [(Int, Int, Int)] = []
-        made.reserveCapacity(count)
-        var next = ring.indices.map { ($0 + 1) % count }
-        var previous = ring.indices.map { ($0 + count - 1) % count }
-        var left = Array(ring.indices)
-        var scores = ring.indices.map { score(ring[previous[$0]], ring[$0], ring[next[$0]]) }
-        var blockers = [Int?](repeating: nil, count: count)
+    static func ears(of ring: [Corner]) throws(Mesh.Error) -> [Trio] {
+        var made: [Trio] = []
+        made.reserveCapacity(ring.count)
+        var left: [Tip] = []
+        left.reserveCapacity(ring.count)
+        for place in ring.indices {
+            left.append(tip(ring, (place + ring.count - 1) % ring.count, place, (place + 1) % ring.count))
+        }
         while left.count > 3 {
-            var best: Int?
-            for position in left where blockers[position] == nil && scores[position] > 0 {
+            var best: Tip?
+            for tip in left where tip.blocker == nil && tip.score > 0 {
                 guard let held = best else {
-                    best = position
+                    best = tip
                     continue
                 }
-                if scores[position] - scores[held] > scores[held] * Scalar.ulpOfOne.squareRoot() { best = position }
+                if tip.score - held.score > held.score * Scalar.ulpOfOne.squareRoot() { best = tip }
             }
-            guard let position = best else { throw .outlineCrossesItself }
-            let (before, after) = (previous[position], next[position])
-            let ear = (ring[before], ring[position], ring[after])
-            if let blocker = left.first(where: { isInside(ring[$0], ear) }) {
-                blockers[position] = blocker
+            guard let best else { throw .outlineCrossesItself }
+            let ear = trio(ring, best.before, best.here, best.after)
+            if let blocker = left.first(where: { isInside(corner(ring, $0.here).point, ear) }) {
+                for place in left.indices where left[place].here == best.here { left[place].blocker = blocker.here }
                 continue
             }
             made.append(ear)
-            (next[before], previous[after]) = (after, before)
-            left.removeAll { $0 == position }
-            for other in left where blockers[other] == position { blockers[other] = nil }
-            for side in [before, after] {
-                scores[side] = score(ring[previous[side]], ring[side], ring[next[side]])
-                blockers[side] = nil
+            left.removeAll { $0.here == best.here }
+            for place in left.indices {
+                if left[place].here == best.before {
+                    left[place] = tip(ring, left[place].before, best.before, best.after)
+                } else if left[place].here == best.after {
+                    left[place] = tip(ring, best.before, best.after, left[place].after)
+                } else if left[place].blocker == best.here {
+                    left[place].blocker = nil
+                }
             }
         }
-        let last = (ring[left[0]], ring[left[1]], ring[left[2]])
-        guard score(last.0, last.1, last.2) > 0 else { throw .outlineCrossesItself }
-        made.append(last)
+        guard let last = left.dropFirst().first, last.score > 0 else { throw .outlineCrossesItself }
+        made.append(trio(ring, last.before, last.here, last.after))
         return made
     }
 
     @inlinable
-    func score(_ first: Int, _ second: Int, _ third: Int) -> Scalar {
-        let (a, b, c) = (points[first], points[second], points[third])
-        let area = Self.side(a, b, c)
+    static func corner(_ ring: [Corner], _ place: Int) -> Corner { ring[place] }
+
+    @inlinable
+    static func trio(_ ring: [Corner], _ before: Int, _ here: Int, _ after: Int) -> Trio {
+        (corner(ring, before), corner(ring, here), corner(ring, after))
+    }
+
+    @inlinable
+    static func tip(_ ring: [Corner], _ before: Int, _ here: Int, _ after: Int) -> Tip {
+        let ear = trio(ring, before, here, after)
+        return (before, here, after, score(ear.0.point, ear.1.point, ear.2.point), nil)
+    }
+
+    @inlinable
+    static func score(_ a: Plane, _ b: Plane, _ c: Plane) -> Scalar {
+        let area = side(a, b, c)
         guard area > 0 else { return 0 }
         func square(_ one: Plane, _ two: Plane) -> Scalar {
             let (x, y) = (two.x - one.x, two.y - one.y)
@@ -279,9 +313,8 @@ extension Mesh.Fill {
     }
 
     @inlinable
-    func isInside(_ index: Int, _ ear: (Int, Int, Int)) -> Bool {
-        let (a, b, c) = (points[ear.0], points[ear.1], points[ear.2])
-        let point = points[index]
-        return point != a && point != b && point != c && Self.covers(a, b, c, point)
+    static func isInside(_ point: Plane, _ ear: Trio) -> Bool {
+        let (a, b, c) = (ear.0.point, ear.1.point, ear.2.point)
+        return point != a && point != b && point != c && covers(a, b, c, point)
     }
 }
