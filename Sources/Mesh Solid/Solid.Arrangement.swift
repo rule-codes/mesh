@@ -514,8 +514,7 @@
         private func box(from origin: SIMD3<Double>, along way: SIMD3<Double>) -> Bounding.Box<Double> {
             let whole = hierarchy.nodes[0].box
             let axis = abs(way.x) == 1 ? 0 : abs(way.y) == 1 ? 1 : 2
-            let far = Ordinal(UInt(axis))
-            let length = Swift.max(way[axis] > 0 ? whole.upper[far] - origin[axis] : origin[axis] - whole.lower[far], 0)
+            let length = Swift.max(way[axis] > 0 ? whole.upper.components[axis] - origin[axis] : origin[axis] - whole.lower.components[axis], 0)
             let end = origin + way * length
             return box(from: pointwiseMin(origin, end), to: pointwiseMax(origin, end))
         }

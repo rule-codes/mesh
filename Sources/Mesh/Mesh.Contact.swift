@@ -108,7 +108,7 @@ extension Mesh.Contact {
         guard let first = triangles.first else { return false }
         let lower = triangles.reduce(first.lower) { Self.bound($0, $1.lower, Swift.min) }
         let size = triangles.reduce(first.upper) { Self.bound($0, $1.upper, Swift.max) } - lower
-        let axis: Ordinal = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2
+        let axis: Finite.Ordinal<3> = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2
         let sorted = triangles.sorted { $0.lower[axis] < $1.lower[axis] }
         for position in sorted.indices {
             let one = sorted[position]
