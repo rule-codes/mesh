@@ -5,6 +5,18 @@
     @testable import Mesh_Solid
 
     extension `Mesh Tests` {
+        static func placed(_ blend: Mesh<Space>.Blend<Double>) -> (place: SIMD3<Double>, position: SIMD3<Double>) {
+            let place = zip(blend.corners, blend.weights).reduce(SIMD3<Double>()) { sum, corner in
+                sum + SIMD3(corner.0.x, corner.0.y, corner.0.z) * corner.1
+            }
+            return (place, SIMD3(blend.position.x, blend.position.y, blend.position.z))
+        }
+
+        static func isNear(_ one: SIMD3<Double>, _ other: SIMD3<Double>) -> Bool {
+            let gap = one - other
+            return Swift.max(abs(gap.x), abs(gap.y), abs(gap.z)) < 0x1p-50
+        }
+
         @Test
         func `a solid that stands with its point on an inner edge of an L adds its own volume and leaves the notch open`() throws {
             let ell = try Self.prism([(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)], from: 0, to: 1)
@@ -46,21 +58,26 @@
         func `the weights of a corner give its place back, also on a facet far smaller than the solid`() throws {
             for size in [0.25, 0x1p-22] {
                 let small = Self.box(-size / 2, 0.25, 0.25, size, size, size)
-                func placed(_ blend: Mesh<Space>.Blend<Double>) -> (place: SIMD3<Double>, position: SIMD3<Double>) {
-                    let place = zip(blend.corners, blend.weights).reduce(SIMD3<Double>()) { sum, corner in
-                        sum + SIMD3(corner.0.x, corner.0.y, corner.0.z) * corner.1
-                    }
-                    return (place, SIMD3(blend.position.x, blend.position.y, blend.position.z))
-                }
-                let union = try Self.cube(0, 0, 0).combined(with: small, by: .union, position: { $0 }, vertex: placed)
+                let union = try Self.cube(0, 0, 0).combined(with: small, by: .union, position: { $0 }, vertex: Self.placed)
                 #expect(!union.vertices.isEmpty)
-                #expect(
-                    union.vertices.allSatisfy { vertex in
-                        let gap = vertex.place - vertex.position
-                        return Swift.max(abs(gap.x), abs(gap.y), abs(gap.z)) < 0x1p-50
-                    }
-                )
+                #expect(union.vertices.allSatisfy { Self.isNear($0.place, $0.position) })
             }
+        }
+
+        @Test
+        func `each corner names its own face, also where a triangle without area comes first`() throws {
+            let box = Self.cube(0, 0, 0)
+            let side = try #require(box.faces.first).vertices.map { Int(bitPattern: $0) }
+            let (start, end) = (side[0], side[1])
+            let split = Self.rings(box).map { ring in
+                zip(ring, ring.dropFirst() + ring.prefix(1)).flatMap { $0 == end && $1 == start ? [$0, 8] : [$0] }
+            }
+            let (one, other) = (box.vertices[start], box.vertices[end])
+            let middle = Space(x: (one.x + other.x) / 2, y: (one.y + other.y) / 2, z: (one.z + other.z) / 2)
+            let solid = try Self.mesh(box.vertices + [middle], [[start, 8, end]] + split)
+            let union = try solid.combined(with: Self.cube(0.5, 0.5, 0.5), by: .union, position: { $0 }, vertex: Self.placed)
+            #expect(union.vertices.count > 14)
+            #expect(union.vertices.allSatisfy { Self.isNear($0.place, $0.position) })
         }
 
         @Test

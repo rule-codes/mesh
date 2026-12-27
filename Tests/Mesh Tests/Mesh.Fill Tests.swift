@@ -52,6 +52,19 @@ extension `Mesh.Fill Tests` {
     }
 
     @Test
+    func `The triangles beside a hole are the same whichever corner the outline starts from`() throws {
+        let outline: [Corner] = [(0, 0), (9, 1), (8, 8), (-1, 6)]
+        for hole in [[(4, 4), (2, 5), (3, 2)], [(6, 3), (3, 4), (4, 2)], [(5, 6), (2, 5), (4, 3)]] as [[Corner]] {
+            let results = try outline.indices.map { start in
+                let turned = Array(outline[start...] + outline[..<start])
+                let mesh = try Mesh(filling: Self.polygon(turned), holes: [Self.polygon(hole)])
+                return Set(mesh.faces.map { face in Set(face.vertices.map { mesh.vertices[Int(bitPattern: $0)] }) })
+            }
+            #expect(results.allSatisfy { $0 == results[0] && $0.count == 7 })
+        }
+    }
+
+    @Test
     func `An outline that touches itself is refused, whichever side meets the other`() throws {
         let touching: [[Corner]] = [
             [(0, 0), (8, 0), (8, 8), (4, 0), (0, 8)],

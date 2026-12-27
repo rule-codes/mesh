@@ -148,7 +148,8 @@
             let (a, b, c) = (sites.at(corners.x), sites.at(corners.y), sites.at(corners.z))
             let carrier =
                 if let known, known.holds(a), known.holds(b), known.holds(c) { known } else { Solid.Flat.through(a, b, c, scale: scale) }
-            guard let carrier, case let turn = carrier.turn(a, b, c), turn != 0 else { return false }
+            let turn = carrier?.turn(a, b, c) ?? 0
+            guard let carrier, turn != 0 else { return false }
             let flat = planes.number(of: carrier)
             if flat == sheets.count { sheets.append(Solid.Sheet()) }
             let isUp = turn > 0
