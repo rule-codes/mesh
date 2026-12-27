@@ -131,6 +131,19 @@
             }
         }
 
+        @Test
+        func `an operation that is cancelled before it starts does not judge the surfaces`() throws {
+            let whole = Self.cube(0, 0, 0)
+            let open = try Mesh<Space>(vertices: whole.vertices, faces: Array(whole.faces.dropLast()))
+            let plane = try Plane(point: Point(x: 0.5, y: 0, z: 0), normal: Vector(x: 1, y: 0, z: 0))
+            #expect(throws: Mesh<Space>.Error.notWatertight) { try open.union(whole) }
+            #expect(throws: Mesh<Space>.Error.cancelled) { try open.union(whole) { true } }
+            #expect(throws: Mesh<Space>.Error.notWatertight) { try whole.divided(by: open) }
+            #expect(throws: Mesh<Space>.Error.cancelled) { try whole.divided(by: open) { true } }
+            #expect(throws: Mesh<Space>.Error.notWatertight) { try open.cut(by: plane) }
+            #expect(throws: Mesh<Space>.Error.cancelled) { try open.cut(by: plane) { true } }
+        }
+
         @Test(arguments: 0..<4)
         func `a division that its caller cancels stops with an error`(calls: Int) throws {
             var left = calls

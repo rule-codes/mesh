@@ -87,17 +87,18 @@
 
         var triangles: (rings: [SIMD3<Int>], parts: [Int]) {
             mutating get {
-                pieces.removeAll(keepingCapacity: true)
+                var pieces: [Piece] = []
                 pieces.reserveCapacity(sides.count / 3)
                 for (edge, side) in zip(edges.keys, sides) where edge.x < edge.y && edge.x < side.top {
                     pieces.append(Piece(ring: SIMD3(edge.x, edge.y, side.top)))
                 }
                 pieces.sort { ($0.ring.x, $0.ring.y) < ($1.ring.x, $1.ring.y) }
+                self.pieces = pieces
                 for (number, piece) in pieces.enumerated() {
                     for edge in Solid.edges(piece.ring) { if let side = side(edge) { self[side: side].triangle = number } }
                 }
                 spread()
-                return (pieces.map { Solid.mapped($0.ring) { corner($0).number } }, pieces.map(\.part))
+                return (pieces.map { Solid.mapped($0.ring) { corner($0).number } }, self.pieces.map(\.part))
             }
         }
 
@@ -173,7 +174,6 @@
                 var start = last
                 while turn(self[links: start].before, start, next) < 0 { start = self[links: start].before }
                 var end = start
-                while end != last { end = cover(end, from: next) }
                 while turn(end, self[links: end].after, next) < 0 { end = cover(end, from: next) }
                 link(start, to: next)
                 link(next, to: end)
@@ -212,7 +212,6 @@
 
         private func opposite(_ edge: Solid.Edge) -> Solid.Edge? {
             let first = self[links: edge.start].neighbour
-            guard first >= 0 else { return nil }
             var next = first
             while let top = self[Solid.Edge(edge.start, next)] {
                 let side = Solid.Edge(next, top)

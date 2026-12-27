@@ -8,7 +8,6 @@
         public struct Enclosure<Scalar: BinaryFloatingPoint & Sendable>: Hashable {
             private let rings: [[Vector<3, Scalar>]]
             private let hierarchy: Bounding.Hierarchy<Scalar>
-            private let reach: Scalar
             private let scale: Scalar?
         }
     }
@@ -24,7 +23,6 @@
             let rings = mesh.faces.map { face in face.vertices.map { Self.scaled(places[Int(bitPattern: $0)], by: scale) } }
             self.rings = rings
             self.hierarchy = Bounding.Hierarchy(rings.map(Self.box))
-            self.reach = places.reduce(-.infinity) { Swift.max($0, $1.x) } * (scale ?? 1)
             self.scale = scale
         }
 
@@ -34,8 +32,7 @@
 
         public func windings(around point: Point<3, Scalar>) -> Int {
             let origin = Self.scaled(point.coordinates, by: scale)
-            guard origin.x <= reach else { return 0 }
-            let ray = Bounding.Box(lower: origin, upper: Vector([reach, origin.y, origin.z]))
+            let ray = Bounding.Box(lower: origin, upper: Vector([.infinity, origin.y, origin.z]))
             var around = 0
             for ring in hierarchy.candidates(overlapping: ray) where ring >= 0 && ring < rings.count {
                 around &+= Mesh<Point<3, Scalar>>.windings(of: rings[ring], around: origin)

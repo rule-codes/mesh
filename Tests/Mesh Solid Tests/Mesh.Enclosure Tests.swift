@@ -42,7 +42,7 @@
             #expect(try Mesh.Enclosure(inner.reversed).windings(around: middle) == -1)
         }
 
-        @Test(arguments: [0x1p1022, 0x1p300, 0x1p-300, 0x1p-1040] as [Double])
+        @Test(arguments: [0x1p1023, 0x1p300, 0x1p-300, 0x1p-1040] as [Double])
         func `a solid of any size holds the points within it`(size: Double) throws {
             let ball = Self.ball(0, 0, 0, radius: 1)
             let enclosure = try Mesh.Enclosure(ball.map { Space(x: $0.x * size, y: $0.y * size, z: $0.z * size) })
