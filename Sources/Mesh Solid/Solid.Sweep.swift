@@ -49,18 +49,19 @@
             }
             var sides: [Int: [Face.Side]] = [:]
             for border in borders {
-                let (start, end, wall, next, along, outward) = border
+                let (start, end, wall, next, along, outward, first, last) = border
                 let (way, part, isWhole) = (wall.way, wall.part, !broken.contains(wall.group))
                 let (rise, turn) = (Self.dot(next.way, outward), 1 + Self.dot(way, next.way))
                 func collar(_ low: SIMD3<Double>, _ high: SIMD3<Double>, isClosed: Bool) {
                     let step = way * self.distance
-                    let (first, last) = (part.after[start.number] ?? part.first, part.before[end.number] ?? part.first)
                     var ring = [
                         (last, end.number, end.place + step), (first, start.number, start.place + step), (first, start.number, low),
                     ]
                     var corner = start.number
-                    while isClosed, let next = part.next[corner], next.number != end.number, ring.count < corners.count + 3 {
-                        ring.append((part.after[next.number] ?? first, next.number, next.end))
+                    while isClosed, let next = part.next[corner], next.number != end.number, let number = part.after[next.number],
+                        ring.count < corners.count + 3
+                    {
+                        ring.append((number, next.number, next.end))
                         corner = next.number
                     }
                     tops.append((first, ring + [(last, end.number, high)]))
@@ -104,7 +105,7 @@
         private typealias Part = (first: Int, after: [Int: Int], before: [Int: Int], next: [Int: Corner])
         private typealias Wall = (group: Int, ring: Polygon<Corner>, normal: SIMD3<Double>, way: SIMD3<Double>, part: Part)
         private typealias Border = (
-            start: Corner, end: Corner, wall: Wall, beside: Wall, along: SIMD3<Double>, outward: SIMD3<Double>
+            start: Corner, end: Corner, wall: Wall, beside: Wall, along: SIMD3<Double>, outward: SIMD3<Double>, first: Int, last: Int
         )
 
         static func places<Scalar: BinaryFloatingPoint>(_ mesh: Mesh<Point<3, Scalar>>) -> [SIMD3<Double>] {
@@ -140,9 +141,11 @@
             var owners: [Solid.Edge: (start: Corner, end: Corner, wall: Wall)] = [:]
             for wall in walls { for (edge, start, end) in edges(wall.ring) { owners[edge] = (start, end, wall) } }
             return owners.sorted { $0.key < $1.key }.compactMap { edge, side in
-                guard let beside = owners[edge.reversed]?.wall, side.wall.group != beside.group else { return nil }
+                guard let beside = owners[edge.reversed]?.wall, side.wall.group != beside.group,
+                    let first = side.wall.part.after[edge.start], let last = side.wall.part.before[edge.end]
+                else { return nil }
                 let along = unit(side.end.place - side.start.place)
-                return (side.start, side.end, side.wall, beside, along, unit(cross(along, side.wall.normal)))
+                return (side.start, side.end, side.wall, beside, along, unit(cross(along, side.wall.normal)), first, last)
             }
         }
 
@@ -170,7 +173,7 @@
             var found = Set(borders.filter { dot($0.beside.way, $0.outward) > 0x1p-30 }.map(\.wall.group))
             var pending = Array(found)
             while let group = pending.popLast() {
-                for beside in neighbours[group] ?? [] where found.insert(beside).inserted { pending.append(beside) }
+                for beside in neighbours[group, default: []] where found.insert(beside).inserted { pending.append(beside) }
             }
             return found
         }
