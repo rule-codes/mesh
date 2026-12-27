@@ -3,10 +3,11 @@
         private typealias Corner = (number: Int, place: SIMD3<Double>)
 
         static func triangles(of corners: [Int], at places: [SIMD3<Double>]) -> [SIMD3<Int>] {
-            let outline: [Corner] = Array(zip(corners, places))
+            if corners.count == 3 { return [SIMD3(corners[0], corners[1], corners[2])] }
+            let outline = zip(corners, places).map { (number: $0, place: $1) }
             guard let first = outline.first else { return [] }
             let fan = zip(outline.dropFirst(), outline.dropFirst(2))
-            guard outline.count > 3, fan.contains(where: { isNeedle(first.place, $0.place, $1.place) }) else {
+            guard fan.contains(where: { isNeedle(first.place, $0.place, $1.place) }) else {
                 return fan.map { SIMD3(first.number, $0.number, $1.number) }
             }
             let normal = fan.reduce(into: SIMD3<Double>()) { $0 += Sweep.cross($1.0.place - first.place, $1.1.place - first.place) }

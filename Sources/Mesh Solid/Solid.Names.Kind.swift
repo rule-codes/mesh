@@ -1,8 +1,5 @@
 #if Solid
-    import Point
-
-    extension Solid.Work {
-
+    extension Solid.Names {
         struct Kind: Equatable {
             let face: Int
             let solid: Int

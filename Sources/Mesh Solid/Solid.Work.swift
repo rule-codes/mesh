@@ -193,17 +193,17 @@
 
         func outcome(_ shell: Solid.Shell, isCapped: Bool = true, isBlended: Bool) -> Solid.Outcome<Scalar> {
             var outcome = Solid.Outcome<Scalar>()
-            var names = Names(of: shell.positions)
+            var names = Solid.Names(of: shell.positions)
             for piece in shell.pieces where isCapped || piece.cover < sources.count {
-                let kind = isBlended ? kind(of: piece) : Kind(face: 0, solid: 0, isReversed: false)
+                let kind = isBlended ? kind(of: piece) : Solid.Names.Kind(face: 0, solid: 0, isReversed: false)
                 for corner in piece.corners {
                     if let known = names.number(of: corner, kind) {
                         outcome.rings.corners.append(known)
                         continue
                     }
                     guard let site = shell.positions[corner] else { preconditionFailure("Each corner has a position") }
-                    let place = names.position(of: corner) ?? position(site)
-                    outcome.rings.corners.append(names.add(kind, at: place, to: corner))
+                    let place = names.number(of: corner).map { outcome.corners[$0].position } ?? position(site)
+                    outcome.rings.corners.append(names.add(kind, to: corner))
                     if isBlended { outcome.corners.append(blended(site, place, piece)) } else { outcome.places.append(place) }
                 }
                 outcome.rings.close()
@@ -213,10 +213,10 @@
 
         private func source(_ number: Int) -> Solid.Source { sources[number] }
 
-        private func kind(of piece: Solid.Shell.Piece) -> Kind {
-            guard piece.cover < sources.count else { return Kind(face: -1, solid: 0, isReversed: false) }
+        private func kind(of piece: Solid.Shell.Piece) -> Solid.Names.Kind {
+            guard piece.cover < sources.count else { return Solid.Names.Kind(face: -1, solid: 0, isReversed: false) }
             let source = source(piece.cover)
-            return Kind(face: source.face, solid: source.solid, isReversed: piece.isReversed)
+            return Solid.Names.Kind(face: source.face, solid: source.solid, isReversed: piece.isReversed)
         }
 
         private func blended(

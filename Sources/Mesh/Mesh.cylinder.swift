@@ -167,8 +167,9 @@ extension Mesh {
         } catch {
             throw .withoutExtent
         }
+        let turn = Scalar.pi + Scalar.pi
         let wall = Self(columns: meridians, rows: 1, seams: (.closed, .open)) { meridian, row in
-            let longitude = 2 * Scalar.pi * Scalar(Int(bitPattern: meridian)) / Scalar(count)
+            let longitude = turn * Scalar(Int(bitPattern: meridian)) / Scalar(count)
             let radius = row == 0 ? radii.lower : radii.upper
             return Point(
                 x: radius * Scalar.cos(longitude),

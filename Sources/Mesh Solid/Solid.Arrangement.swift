@@ -224,9 +224,9 @@
             hierarchy = Bounding.Hierarchy(boxes)
             for (facet, box) in zip(facets, boxes) {
                 try check()
-                for number in hierarchy.candidates(overlapping: box) where Self.overlaps(boxes, number, box) {
+                for number in hierarchy.candidates(overlapping: box) {
                     let other = facets.at(number)
-                    if other.flat != facet.flat { cut(facet, by: other) }
+                    if other.flat != facet.flat, Self.overlaps(boxes, number, box) { cut(facet, by: other) }
                 }
             }
             var cells: [Solid.Cell] = []
@@ -242,18 +242,18 @@
             boxes.at(number).overlaps(box)
         }
 
-        private func sides(of ring: SIMD3<Int>, on flat: Solid.Flat) -> SIMD3<Int> {
-            Solid.mapped(ring) { corner in
-                let height = flat.near.height(of: nears.at(corner))
-                return height > Solid.slack ? 1 : height < -Solid.slack ? -1 : flat.side(sites.at(corner))
-            }
+        @inline(__always)
+        private func side(of corner: Int, on flat: Solid.Flat) -> Int {
+            let height = flat.near.height(of: nears.at(corner))
+            return height > Solid.slack ? 1 : height < -Solid.slack ? -1 : flat.side(sites.at(corner))
         }
 
         private mutating func cut(_ facet: Solid.Facet, by other: Solid.Facet) {
-            let flat = planes.flats.at(facet.flat)
             let (ring, lines) = (other.ring, other.lines)
-            let sides = sides(of: ring, on: flat)
-            guard sides.min() <= 0, sides.max() >= 0, Solid.shared(facet.ring, ring) < 2 else { return }
+            guard Solid.shared(facet.ring, ring) < 2 else { return }
+            let flat = planes.flats.at(facet.flat)
+            let sides = SIMD3(side(of: ring.x, on: flat), side(of: ring.y, on: flat), side(of: ring.z, on: flat))
+            guard sides.min() <= 0, sides.max() >= 0 else { return }
             let first = crossing(from: ring.x, to: ring.y, on: lines.x, (sides.x, sides.y), facet.flat)
             let second = crossing(from: ring.y, to: ring.z, on: lines.y, (sides.y, sides.z), facet.flat)
             let third = crossing(from: ring.z, to: ring.x, on: lines.z, (sides.z, sides.x), facet.flat)
@@ -533,8 +533,9 @@
                         let slot = beside[3 &* number &+ corner]
                         let next = slot / 3
                         guard slot >= 0, !isKnown[next] else { continue }
-                        let isReversed = Solid.edges(cells[next].ring).contains(edge)
-                        cells[next].above = isReversed ? cell.below : cell.above
+                        let ring = cells[next].ring
+                        let start = slot % 3 == 0 ? ring.x : slot % 3 == 1 ? ring.y : ring.z
+                        cells[next].above = start == edge.start ? cell.below : cell.above
                         isKnown[next] = true
                         pending.append(next)
                     }
