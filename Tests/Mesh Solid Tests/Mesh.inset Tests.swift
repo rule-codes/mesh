@@ -268,4 +268,29 @@
             #expect(Self.isNear(try inset.volume(), (5.5 * 0.5 + 0.5 * 5.0) * 1.5 + 2.5 * 2.5 * 1.5))
         }
     }
+
+    extension `Mesh Tests` {
+        @Test
+        func `an inset of two L shaped parts that touch along edges insets each of them`() throws {
+            let solid = try Self.box(0, 0, 0, 3, 3, 3).combined(with: Self.box(0, 1, 1, 3, 3, 3), by: .symmetricDifference)
+            try Self.checked(solid.inset(by: 0.25), volume: 2 * 2.5 * (2.5 * 0.5 + 0.5 * 2))
+            #expect(try solid.inset(by: 0.5).faces.isEmpty)
+        }
+
+        @Test
+        func `a face that visits a corner twice is inset as its two parts are`() throws {
+            let places: [Space] = [
+                Point(x: 0, y: 0, z: 0), Point(x: 2, y: 0, z: 0), Point(x: 0, y: 2, z: 0),
+                Point(x: -2, y: 0, z: 0), Point(x: 0, y: -2, z: 0), Point(x: 0.5, y: 0.5, z: 2), Point(x: -0.5, y: -0.5, z: 2),
+            ]
+            let faces = [[0, 2, 1, 0, 4, 3], [0, 1, 5], [1, 2, 5], [2, 0, 5], [0, 3, 6], [3, 4, 6], [4, 0, 6]].map { face in
+                let corners = face.map { Index<Space>(_unchecked: Ordinal(UInt($0))) }
+                return Polygon(corners[0], corners[1], corners[2], remaining: Array(corners.dropFirst(3)))
+            }
+            let solid = try Mesh(vertices: places, faces: faces)
+            let inset = try solid.inset(by: 0.1, position: { $0 }, vertex: { $0.position }).welded
+            #expect(inset.isWatertight)
+            #expect(try inset.volume() > 0 && inset.volume() < solid.volume())
+        }
+    }
 #endif

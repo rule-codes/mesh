@@ -465,4 +465,20 @@
             #expect(Self.isNear(try apart.volume(), 1))
         }
     }
+
+    extension `Mesh Tests` {
+        @Test
+        func `a solid with a face in a plane through the middle of another is joined to it`() throws {
+            func leaning(_ mesh: Mesh<Space>, from start: Double) -> Mesh<Space> {
+                mesh.map { Space(x: $0.x, y: $0.y + ($0.x - start) * 10 / 512, z: $0.z + ($0.x - start) * 12 / 512) }
+            }
+            let low = Self.box(-3, 0, 0, 3, 3, 3)
+            for start in [0.0, -3] {
+                for side in [1.0, 2] {
+                    let high = leaning(Self.box(6, side, 0, 1, 1, 3), from: start)
+                    #expect(Self.isNear(try low.union(high).volume(), 30))
+                }
+            }
+        }
+    }
 #endif

@@ -56,7 +56,7 @@
             on known: Solid.Incidences,
             at corner: SIMD3<Int>?,
             across flat: Solid.Flat?,
-            heights: () -> (start: Integer, end: Integer)
+            heights: (() -> (start: Integer, end: Integer))? = nil
         ) -> Int {
             if let corner, let number = corners[corner] {
                 sites[cornerSites[number]].incidences.formUnion(known)
@@ -73,8 +73,10 @@
                     )
                 } else if let segment {
                     Solid.Site.at(segment, scale: scale, incidences: known)
-                } else {
+                } else if let heights {
                     Solid.Site(start.meeting(end, heights: heights()), scale: scale, incidences: known)
+                } else {
+                    preconditionFailure("A meeting across a plane has its segment")
                 }
             let number = add(site)
             if let corner, corners.insert(corner).isNew { cornerSites.append(number) }
@@ -197,9 +199,7 @@
             known.insert(Solid.Incidences.plane(flat))
             let carrier = planes.flats[flat]
             let place = self.corner(of: known) ?? self.corner(of: shared, at: flat)
-            let site = site(from: start, to: end, on: known, at: place, across: carrier) {
-                (carrier.height(start), carrier.height(end))
-            }
+            let site = site(from: start, to: end, on: known, at: place, across: carrier)
             meetingSites.append(site)
             return site
         }
