@@ -1480,7 +1480,7 @@
     "place": "Sources/Mesh Solid/Solid.Arrangement.swift cells index",
     "digest": "24dc57c8001529b8-c3f46fb67cac4320",
     "claim": "safe",
-    "reason": "covers has one entry for each triangle, and part comes from Solid.Triangulation.spread(), which gives each triangle the number of the triangle its part was seeded from; no entry stays -1, for its loop seeds every triangle that has no part.",
+    "reason": "covers has one entry for each triangle, and part is what Solid.Triangulation.spread() wrote into its piece: the number of the triangle its part was seeded from. No piece keeps -1, for the loop of spread() seeds every piece that has no part.",
     "writer": 10223
   },
   {
@@ -1692,5 +1692,33 @@
     "claim": "safe",
     "reason": "The numbers handed over are indices of pieces, or the triangle of a side whose top is not negative: triangles gives each side of each piece its number before spread reads one, and the three sides of a triangle live and end together, so each living side is a side of a piece.",
     "writer": 10227
+  },
+  {
+    "place": "Sources/Mesh Solid/Solid.Arrangement.swift Solid.Arrangement.untouched comparison",
+    "digest": "8e8eba8f434571ba",
+    "claim": "unnoticeable",
+    "reason": "untouched only spares a plane that nothing crosses the general way through divided and Solid.Triangulation, which gives the same cells, sorted by the same corners. The limit of 8 only bounds the time of comparing each two facets.",
+    "writer": 10223
+  },
+  {
+    "place": "Sources/Mesh Solid/Solid.Arrangement.swift Solid.Arrangement.untouched condition",
+    "digest": "66ed3d1922bc94f7",
+    "claim": "unnoticeable",
+    "reason": "untouched only spares a plane that nothing crosses the general way through divided and Solid.Triangulation, which gives the same cells, sorted by the same corners. Negated, untouched gives nothing for any two facets, since the six edges of two triangles cannot each hold a corner of the other inside it.",
+    "writer": 10223
+  },
+  {
+    "place": "Sources/Mesh Solid/Solid.Arrangement.swift Solid.Arrangement.untouched result",
+    "digest": "d8a223ade4666590",
+    "claim": "unnoticeable",
+    "reason": "untouched only spares a plane that nothing crosses the general way through divided and Solid.Triangulation, which gives the same cells, sorted by the same corners. Without an answer here the general way is taken.",
+    "writer": 10223
+  },
+  {
+    "place": "Sources/Mesh Solid/Solid.Arrangement.swift Solid.Arrangement.untouched result",
+    "digest": "c76aa6e0ec292f91",
+    "claim": "unnoticeable",
+    "reason": "untouched only spares a plane that nothing crosses the general way through divided and Solid.Triangulation, which gives the same cells, sorted by the same corners. Without an answer here the general way is taken.",
+    "writer": 10223
   }
 ]
