@@ -11,7 +11,7 @@ extension `Mesh Tests`.Outline {
 
     static func areas(_ mesh: Mesh<Plane>) -> [Double] {
         mesh.faces.map { face in
-            let corners = face.vertices.map { mesh.vertices[$0] }
+            let corners = face.vertices.map { mesh.vertices[unchecked: $0] }
             return corners.indices.reduce(0.0) { sum, index in
                 let (a, b) = (corners[index], corners[(index + 1) % corners.count])
                 return sum + a.x * b.y - b.x * a.y
@@ -102,7 +102,7 @@ extension `Mesh Tests`.Outline {
         #expect(outline.count == 2 * (4 + 3))
         var ends: [Int: Int] = [:]
         for edge in outline {
-            let (start, end) = (grid.vertices[edge.start], grid.vertices[edge.end])
+            let (start, end) = (grid.vertices[unchecked: edge.start], grid.vertices[unchecked: edge.end])
             for vertex in [start, end] {
                 #expect(vertex.x == 0 || vertex.x == 4 || vertex.y == 0 || vertex.y == 3)
             }
@@ -146,7 +146,7 @@ extension `Mesh Tests`.Outline {
         let outline = disk.outline
         #expect(outline.count == 4 * cells)
         for edge in outline {
-            #expect(abs(disk.vertices[edge.start].distance(to: Point(x: 0, y: 0)) - 2.5) < 1e-12)
+            #expect(abs(disk.vertices[unchecked: edge.start].distance(to: Point(x: 0, y: 0)) - 2.5) < 1e-12)
         }
     }
 
@@ -174,7 +174,7 @@ extension `Mesh Tests`.Outline {
             #expect(Self.isInside(vertex, polygon) || Self.distance(vertex, to: polygon) < 1e-5)
         }
         for face in mesh.faces {
-            let corners = face.vertices.map { mesh.vertices[$0] }
+            let corners = face.vertices.map { mesh.vertices[unchecked: $0] }
             let centroid = Plane(
                 x: corners.map(\.x).reduce(0, +) / Double(corners.count),
                 y: corners.map(\.y).reduce(0, +) / Double(corners.count)
@@ -191,7 +191,7 @@ extension `Mesh Tests`.Outline {
         for cells in [4, 8, 16] {
             let mesh = try Mesh(inside: Self.guitar, around: Point(x: 0, y: 0.2), cells: Cardinal(UInt(cells)))
             #expect(mesh.outline.count == 4 * cells)
-            for edge in mesh.outline { #expect(Self.distance(mesh.vertices[edge.start], to: polygon) < 1e-5) }
+            for edge in mesh.outline { #expect(Self.distance(mesh.vertices[unchecked: edge.start], to: polygon) < 1e-5) }
             errors.append(abs(exact - Self.areas(mesh).reduce(0, +)))
         }
         for (coarse, fine) in zip(errors, errors.dropFirst()) { #expect(coarse / fine > 3) }

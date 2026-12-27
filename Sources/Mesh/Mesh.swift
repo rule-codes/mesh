@@ -107,7 +107,7 @@ extension Mesh where Vertex: Hashable {
                 kept.append(vertex)
             }
         }
-        return Self(validated: kept, faces: faces.map { face in face.map { renamed[$0] } })
+        return Self(validated: kept, faces: faces.map { face in face.map { renamed[unchecked: $0] } })
     }
 }
 
@@ -605,7 +605,7 @@ extension Mesh {
             )
         }
         try self.init(columns: columns, rows: rows) { column, row throws(Failure) in
-            try curves[column].value(at: Parameter(Int(bitPattern: row)) / rowCells, interpolating: interpolate)
+            try curves[unchecked: column].value(at: Parameter(Int(bitPattern: row)) / rowCells, interpolating: interpolate)
         }
     }
 }
@@ -808,7 +808,7 @@ extension Mesh {
                 renamed.append(renamed[first])
             }
         }
-        let moved = faces.map { face in face.map { renamed[$0] } }
+        let moved = faces.map { face in face.map { renamed[unchecked: $0] } }
         return Self(validated: kept, faces: moved.compactMap(Self.proper))
     }
 

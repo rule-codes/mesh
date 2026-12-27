@@ -170,7 +170,7 @@ extension `Mesh.Cleaning Tests` {
 
     static func paints(_ mesh: Mesh<Painted>) -> [Double?] {
         mesh.faces.map { face in
-            let paints = face.vertices.map { mesh.vertices[$0].paint - shade(mesh.vertices[$0].place) }
+            let paints = face.vertices.map { mesh.vertices[unchecked: $0].paint - shade(mesh.vertices[unchecked: $0].place) }
             let paint = (paints[0] / 1000).rounded()
             return paints.allSatisfy { abs($0 - 1000 * paint) < 1e-6 } ? paint : nil
         }
@@ -179,7 +179,7 @@ extension `Mesh.Cleaning Tests` {
     static func turned(_ faces: [[Int]], by step: Int) -> [[Int]] { faces.map { Array($0.dropFirst(step) + $0.prefix(step)) } }
 
     static func tops(_ mesh: Mesh<Space>) -> [Double] {
-        zip(mesh.faces, mesh.areas()).filter { face, _ in face.vertices.allSatisfy { mesh.vertices[$0].z == 1 } }.map { $1.z }
+        zip(mesh.faces, mesh.areas()).filter { face, _ in face.vertices.allSatisfy { mesh.vertices[unchecked: $0].z == 1 } }.map { $1.z }
     }
 }
 
@@ -247,7 +247,7 @@ extension `Mesh.Cleaning Tests` {
         #expect(made == 0)
         #expect(cleaned.faces.count == 3)
         #expect(cleaned.vertices.filter { $0 == places[2] }.count == 1)
-        #expect(cleaned.faces.filter { face in face.vertices.contains { cleaned.vertices[$0] == places[6] } }.count == 1)
+        #expect(cleaned.faces.filter { face in face.vertices.contains { cleaned.vertices[unchecked: $0] == places[6] } }.count == 1)
     }
 
     @Test(arguments: [0.5, 1e-12])

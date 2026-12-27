@@ -18,7 +18,7 @@ extension Mesh {
         }
         for face in unit.faces {
             let twice = face.edges.reduce(Scalar(0)) { sum, edge in
-                let (from, to) = (vertices[edge.start], vertices[edge.end])
+                let (from, to) = (vertices[unchecked: edge.start], vertices[unchecked: edge.end])
                 return sum + from.x * to.y - to.x * from.y
             }
             guard twice > 0 else { throw .folded }

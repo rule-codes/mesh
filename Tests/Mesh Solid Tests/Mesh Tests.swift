@@ -67,7 +67,7 @@
         @Test
         func `a shared face disappears from a union, and an empty result has no faces`() throws {
             let union = try Self.cube(0, 0, 0).union(Self.cube(1, 0, 0))
-            #expect(!union.faces.contains { face in face.vertices.allSatisfy { union.vertices[$0].x == 1 } })
+            #expect(!union.faces.contains { face in face.vertices.allSatisfy { union.vertices[unchecked: $0].x == 1 } })
             #expect(try Self.cube(0, 0, 0).intersection(Self.cube(1, 0, 0)).faces.isEmpty)
             #expect(try Self.cube(0, 0, 0).subtracting(Self.cube(0, 0, 0)).faces.isEmpty)
             #expect(try Self.cube(0, 0, 0).combined(with: Self.cube(0, 0, 0), by: .symmetricDifference).faces.isEmpty)
@@ -185,7 +185,7 @@
             let (front, behind) = try Self.cube(0, 0, 0).cut(by: plane, caps: .open)
             for part in [front, behind] {
                 #expect(!part.isWatertight)
-                #expect(part.outline.allSatisfy { part.vertices[$0.start].z == 0.5 && part.vertices[$0.end].z == 0.5 })
+                #expect(part.outline.allSatisfy { part.vertices[unchecked: $0.start].z == 0.5 && part.vertices[unchecked: $0.end].z == 0.5 })
             }
         }
 
@@ -373,7 +373,7 @@
             let rounded = Mesh<Space>(
                 cube.faces.enumerated().map { number, face in
                     face.map { index in
-                        let corner = cube.vertices[index]
+                        let corner = cube.vertices[unchecked: index]
                         return Point(x: corner.x + Double(number) * 1e-12, y: corner.y, z: corner.z)
                     }
                 }

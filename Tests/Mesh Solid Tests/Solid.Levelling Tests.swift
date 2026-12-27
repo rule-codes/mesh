@@ -29,7 +29,7 @@
 
         static func enclosed(_ mesh: Mesh<Space>) -> Double {
             mesh.faces.reduce(0) { sum, face in
-                let corners = face.vertices.map { mesh.vertices[$0].coordinates }
+                let corners = face.vertices.map { mesh.vertices[unchecked: $0].coordinates }
                 return sum
                     + zip(corners.dropFirst(), corners.dropFirst(2)).reduce(0) { $0 + corners[0].dot($1.0.cross($1.1)) } / 6
             }

@@ -125,7 +125,7 @@ extension `Mesh Tests` {
             #expect(normals.count == sphere.faces.count)
             for (face, normal) in zip(sphere.faces, normals) {
                 #expect(abs(normal.dot(normal) - 1) < 1e-12)
-                let centre = face.vertices.reduce(Vector<3, Double>(repeating: 0)) { $0 + sphere.vertices[$1].coordinates }
+                let centre = face.vertices.reduce(Vector<3, Double>(repeating: 0)) { $0 + sphere.vertices[unchecked: $1].coordinates }
                 #expect(normal.dot(centre) > 0)
             }
         }

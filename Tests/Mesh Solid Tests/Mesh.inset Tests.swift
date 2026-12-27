@@ -158,7 +158,7 @@
             )
             #expect(!result.faces.isEmpty)
             for face in result.faces {
-                let corners = face.vertices.map { result.vertices[$0] }
+                let corners = face.vertices.map { result.vertices[unchecked: $0] }
                 #expect(corners.allSatisfy { $0.1 == corners[0].1 })
                 let before = try solid.polygon(at: Index(_unchecked: Ordinal(UInt(corners[0].1)))).vertices
                 let normal = (before[1].coordinates - before[0].coordinates).cross(before[2].coordinates - before[1].coordinates)

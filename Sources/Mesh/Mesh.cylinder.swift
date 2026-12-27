@@ -14,7 +14,7 @@ extension Mesh {
         let below = Array(vertices.indices.prefix(flat.vertices.count))
         let above = Array(vertices.indices.dropFirst(flat.vertices.count))
         let floor = flat.faces.map { face in face.map { $0.retag(Vertex.self) }.reversed }
-        let roof = flat.faces.map { face in face.map { Self.index(above[$0]) } }
+        let roof = flat.faces.map { face in face.map { Self.index(above[unchecked: $0]) } }
         let sides = flat.outline.map { Segment(start: Int(bitPattern: $0.start), end: Int(bitPattern: $0.end)) }
         let walls = Self.band(from: below, to: above, sides: sides)
         self = try Self(validated: vertices, faces: floor + roof + walls).solid()
@@ -46,7 +46,7 @@ extension Mesh {
             let cap = try Self(filling: ring.points, within: limit)
             if seam == .open, number == 0 { faces += cap.reversed.faces }
             if seam == .open, number == count - 1 {
-                faces += cap.faces.map { face in face.map { ring.numbers.vertices[$0] } }
+                faces += cap.faces.map { face in face.map { ring.numbers.vertices[unchecked: $0] } }
             }
         }
         for (from, to) in zip(rings, ends) {
@@ -177,7 +177,7 @@ extension Mesh {
             )
         }
         let above = Array(wall.vertices.indices.dropFirst(count))
-        let roof = floor.map { index(above[$0]) }
+        let roof = floor.map { index(above[unchecked: $0]) }
         return Self(validated: wall.vertices, faces: wall.faces + [floor.reversed, roof])
     }
 
@@ -187,7 +187,7 @@ extension Mesh {
     ) throws(Error) where Vertex == Point<3, Scalar> {
         guard !flat.faces.isEmpty else { throw .withoutExtent }
         for face in flat.faces {
-            let corners = face.map { flat.vertices[$0] }
+            let corners = face.map { flat.vertices[unchecked: $0] }
             let apex = corners.first
             let twice = zip(corners.vertices.dropFirst(), corners.vertices.dropFirst(2)).reduce(Scalar(0)) { sum, edge in
                 sum + Fill<Scalar>.side(apex, edge.0, edge.1)
@@ -284,7 +284,7 @@ extension Mesh {
             renamed.append(Self.index(kept.count))
             if isUsed { kept.append(vertex) }
         }
-        return Self(validated: kept, faces: faces.map { face in face.map { renamed[$0] } })
+        return Self(validated: kept, faces: faces.map { face in face.map { renamed[unchecked: $0] } })
     }
 
     @inlinable

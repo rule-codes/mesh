@@ -31,7 +31,7 @@ extension `Mesh Solids Tests` {
 
     static func area(_ flat: Mesh<Plane>) -> Double {
         flat.faces.reduce(0) { sum, face in
-            let c = face.vertices.map { flat.vertices[$0] }
+            let c = face.vertices.map { flat.vertices[unchecked: $0] }
             return sum + ((c[1].x - c[0].x) * (c[2].y - c[0].y) - (c[1].y - c[0].y) * (c[2].x - c[0].x)) / 2
         }
     }
@@ -173,7 +173,7 @@ extension `Mesh Solids Tests` {
     func `A disk raised is a closed solid without unused points`() throws {
         let disk = Mesh<Plane>.disk(radius: 1, cells: 3)
         let solid = try Mesh(raising: disk, from: 0, to: 2)
-        let sum = disk.faces.reduce(0.0) { $0 + Self.enclosed($1.map { disk.vertices[$0] }) }
+        let sum = disk.faces.reduce(0.0) { $0 + Self.enclosed($1.map { disk.vertices[unchecked: $0] }) }
         #expect(abs(try Self.volume(solid) - 2 * sum) < 1e-12)
         #expect(solid.vertices.count == 2 * disk.vertices.count)
     }
@@ -204,7 +204,7 @@ extension `Mesh Solids Tests` {
             )
         }
         func walls(_ solid: Mesh<Space>) -> Set<Set<Space>> {
-            Set(solid.faces.dropFirst(6).map { face in Set(face.vertices.map { solid.vertices[$0] }) })
+            Set(solid.faces.dropFirst(6).map { face in Set(face.vertices.map { solid.vertices[unchecked: $0] }) })
         }
         let solid = try joined(0, 0)
         #expect(walls(solid).count == 4 + 6)
@@ -557,7 +557,7 @@ extension `Mesh Solids Tests` {
             cap: [0, 1, 2, 3, 0, 4, 5, 6, 7, 4]
         )
         #expect(throws: Mesh<Space>.Error.crossesItself) { try ring.offset(by: -0.49).offset(by: -0.2) }
-        let tall = Mesh(ring.faces.map { face in face.map { Space(x: ring.vertices[$0].x, y: ring.vertices[$0].y, z: 9 * ring.vertices[$0].z) } }).welded
+        let tall = Mesh(ring.faces.map { face in face.map { Space(x: ring.vertices[unchecked: $0].x, y: ring.vertices[unchecked: $0].y, z: 9 * ring.vertices[unchecked: $0].z) } }).welded
         #expect(throws: Mesh<Space>.Error.crossesItself) { try tall.offset(by: -0.75) }
     }
 

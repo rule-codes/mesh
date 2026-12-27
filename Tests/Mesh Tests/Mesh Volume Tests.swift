@@ -14,7 +14,7 @@ extension `Mesh Tests`.Volume {
     static func enclosed(_ surface: Mesh<Space>) -> Double {
         let gauss = [0.5 - 0.5 / 3.0.squareRoot(), 0.5 + 0.5 / 3.0.squareRoot()]
         return surface.faces.reduce(0.0) { sum, face in
-            let c = face.vertices.map { surface.vertices[$0].coordinates }
+            let c = face.vertices.map { surface.vertices[unchecked: $0].coordinates }
             var flux = 0.0
             for u in gauss {
                 for v in gauss {
@@ -110,7 +110,7 @@ extension `Mesh Tests`.Volume {
         let centre = Vector<3, Double>(x: 1, y: 1.5, z: 2)
         let faces = try Mesh(vertices: cube.vertices, faces: cell.faces)
         for (face, area) in zip(faces.faces, faces.areas()) {
-            let middle = face.vertices.map { cube.vertices[$0].coordinates }.reduce(Vector(repeating: 0), +)
+            let middle = face.vertices.map { cube.vertices[unchecked: $0].coordinates }.reduce(Vector(repeating: 0), +)
                 .scaled(by: 1.0 / 4)
             #expect((middle - centre).dot(area) > 0)
         }
@@ -211,7 +211,7 @@ extension `Mesh Tests`.Volume {
             let lifted = top.vertices.map { Point(x: $0.x, y: $0.y, z: 0.0) }
             #expect(Array(volume.vertices.prefix(top.vertices.count)) == lifted)
             #expect(volume.vertices.dropFirst(top.vertices.count).allSatisfy { $0.z < 0 })
-            let flat = volume.boundary.faces.filter { face in face.vertices.allSatisfy { volume.vertices[$0].z == 0 } }
+            let flat = volume.boundary.faces.filter { face in face.vertices.allSatisfy { volume.vertices[unchecked: $0].z == 0 } }
             #expect(Set(flat) == Set(top.faces.map { face in face.map { $0.retag(Space.self) } }))
         }
     }

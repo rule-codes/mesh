@@ -80,7 +80,7 @@
             #expect(sweep.tops.map(\.face) == Array(box.faces.indices))
             for (top, face) in zip(sweep.tops, moved.faces) {
                 #expect(top.corners.map(\.vertex) == face.vertices.map { Int(bitPattern: $0) })
-                #expect(top.corners.map(\.place) == face.vertices.map { Place(moved.vertices[$0].x, moved.vertices[$0].y, moved.vertices[$0].z) })
+                #expect(top.corners.map(\.place) == face.vertices.map { Place(moved.vertices[unchecked: $0].x, moved.vertices[unchecked: $0].y, moved.vertices[unchecked: $0].z) })
             }
         }
     }
@@ -200,7 +200,7 @@
                 let (sweep, moved) = Self.swept(solid, by: 0.5)
                 for edge in solid.faces.flatMap(\.edges) {
                     func middle(_ mesh: Mesh<Space>) -> Place {
-                        let (one, other) = (mesh.vertices[edge.start], mesh.vertices[edge.end])
+                        let (one, other) = (mesh.vertices[unchecked: edge.start], mesh.vertices[unchecked: edge.end])
                         return Place(one.x + other.x, one.y + other.y, one.z + other.z) / 2
                     }
                     let (from, to) = (middle(solid), middle(moved))

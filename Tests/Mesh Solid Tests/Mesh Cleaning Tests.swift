@@ -27,7 +27,7 @@
             _ position: (Vertex) -> Space
         ) -> Bool {
             mesh.faces.allSatisfy { face in
-                let corners = face.vertices.map { position(mesh.vertices[$0]).coordinates }
+                let corners = face.vertices.map { position(mesh.vertices[unchecked: $0]).coordinates }
                 let sides = zip(corners, corners.dropFirst() + corners.prefix(1)).map { $1 - $0 }
                 let longest = sides.map { $0.dot($0).squareRoot() }.max() ?? 0
                 var twice = Vector<3, Double>(repeating: 0)
@@ -183,7 +183,7 @@
             let same = try Self.combined(Self.painted(left, 1), Self.painted(right, 1), by: .union)
             #expect(same.faces.count == 6 && Set(same.faces.flatMap(\.vertices)).count == 8)
             let two = try Self.combined(Self.painted(left, 1), Self.painted(right, 2), by: .union)
-            #expect(two.faces.count == 10 && Set(two.faces.flatMap(\.vertices).map { two.vertices[$0].place }).count == 12)
+            #expect(two.faces.count == 10 && Set(two.faces.flatMap(\.vertices).map { two.vertices[unchecked: $0].place }).count == 12)
         }
 
         @Test
@@ -262,9 +262,9 @@
                     Painted(place: position, paint: start.paint)
                 }
                 let borders = [1, 2].map { paint in
-                    let faces = cleaned.faces.filter { cleaned.vertices[$0.vertices[0]].paint == paint }
-                    let part = Mesh(faces.map { $0.map { cleaned.vertices[$0].place } }).welded
-                    return Set(part.outline.map { Set([part.vertices[$0.start], part.vertices[$0.end]]) })
+                    let faces = cleaned.faces.filter { cleaned.vertices[unchecked: $0.vertices[0]].paint == paint }
+                    let part = Mesh(faces.map { $0.map { cleaned.vertices[unchecked: $0].place } }).welded
+                    return Set(part.outline.map { Set([part.vertices[unchecked: $0.start], part.vertices[unchecked: $0.end]]) })
                 }
                 #expect(borders[0] == borders[1])
             }
@@ -277,7 +277,7 @@
             let joined = try result.joined(within: 1e-9, position: \.place)
             #expect(joined.faces.count < result.faces.count)
             #expect(Self.isClosed(joined.map(\.place).welded))
-            #expect(joined.faces.allSatisfy { face in Set(face.vertices.map { joined.vertices[$0].face }).count == 1 })
+            #expect(joined.faces.allSatisfy { face in Set(face.vertices.map { joined.vertices[unchecked: $0].face }).count == 1 })
             #expect(joined.vertices.allSatisfy { Self.isNear($0.shade, 2 * $0.place.x - $0.place.y + $0.place.z) })
         }
 
@@ -294,7 +294,7 @@
                 let joined = try cleaned.joined(within: 1e-8, position: \.place)
                 #expect(Self.isBalanced(joined.map(\.place).welded))
                 #expect(Self.isNowhereThinner(than: 1e-8, cleaned, \.place))
-                #expect(joined.faces.allSatisfy { face in Set(face.vertices.map { joined.vertices[$0].face }).count == 1 })
+                #expect(joined.faces.allSatisfy { face in Set(face.vertices.map { joined.vertices[unchecked: $0].face }).count == 1 })
                 #expect(
                     joined.vertices.allSatisfy { abs($0.shade - 2 * $0.place.x + $0.place.y - $0.place.z) < 1e-6 }
                 )
@@ -316,7 +316,7 @@
             for vertex in result.vertices {
                 let operand = vertex.surface == .second ? other : one
                 let face = try #require(vertex.face)
-                let corners = operand.faces[Int(bitPattern: face)].vertices.map { operand.vertices[$0] }
+                let corners = operand.faces[Int(bitPattern: face)].vertices.map { operand.vertices[unchecked: $0] }
                 #expect(vertex.corners.allSatisfy { corners.contains($0) })
             }
             let plane = try Plane(point: Point(x: 0.5, y: 0, z: 0), normal: Vector(x: 1, y: 0, z: 0))

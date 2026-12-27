@@ -762,7 +762,7 @@ extension `Mesh Tests` {
             #expect(smooth.vertices.count == 8)
             #expect(smooth.vertices.map(\.1) == box.normals(per: .vertex))
             for (face, normal) in zip(flat.faces, normals) {
-                #expect(face.vertices.allSatisfy { (flat.vertices[$0].1 - normal).length < 1e-10 })
+                #expect(face.vertices.allSatisfy { (flat.vertices[unchecked: $0].1 - normal).length < 1e-10 })
             }
         }
     }
