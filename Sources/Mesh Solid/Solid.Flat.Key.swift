@@ -13,12 +13,11 @@
             _ a: Solid.Homogeneous,
             _ b: Solid.Homogeneous,
             _ c: Solid.Homogeneous
-        ) -> (key: Self, isUp: Bool)? {
+        ) -> Self {
             let isWhole = a.w == .one && b.w == .one && c.w == .one
             let normal = isWhole ? b.way(from: a).cross(c.way(from: a)) : sum(a, b, c)
-            guard let first = [normal.x, normal.y, normal.z].first(where: { !$0.isZero }) else { return nil }
             let level = isWhole ? normal.dot(a.whole) : a.whole.dot(b.whole.cross(c.whole))
-            return (Self(facing: normal, offset: level), !first.isNegative)
+            return Self(facing: normal, offset: level)
         }
 
         private static func sum(_ a: Solid.Homogeneous, _ b: Solid.Homogeneous, _ c: Solid.Homogeneous) -> Solid.Whole {
@@ -42,6 +41,8 @@
             let isDown = first.isNegative
             self.init(normal: isDown ? Solid.Whole(-normal.x, -normal.y, -normal.z) : normal, offset: isDown ? -offset : offset)
         }
+
+        var isPlane: Bool { !normal.x.isZero || !normal.y.isZero || !normal.z.isZero }
 
         func isSame(as other: Self) -> Bool {
             normal.cross(other.normal) == Solid.Whole(.zero, .zero, .zero)

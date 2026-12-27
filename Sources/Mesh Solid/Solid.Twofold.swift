@@ -33,7 +33,7 @@
             return Self(first, adding: rest.high / divisor.high)
         }
 
-        var size: SIMD3<Double> { pointwiseMax(high, -high) }
+        var size: SIMD3<Double> { SIMD3(high.x.magnitude, high.y.magnitude, high.z.magnitude) }
 
         static func spread(_ one: SIMD3<Double>, _ two: SIMD3<Double>) -> SIMD3<Double> {
             SIMD3(one.y * two.z + one.z * two.y, one.z * two.x + one.x * two.z, one.x * two.y + one.y * two.x)
@@ -44,7 +44,7 @@
             return least == most ? least : nil
         }
 
-        func lane(_ axis: Int) -> Self { Self(high: SIMD3(repeating: high[axis]), low: SIMD3(repeating: low[axis])) }
+        func lane(_ axis: Int) -> Self { Self(high: SIMD3(repeating: Solid.lane(axis, of: high)), low: SIMD3(repeating: Solid.lane(axis, of: low))) }
 
         init(_ x: Self, _ y: Self, _ z: Self) {
             self.init(high: SIMD3(x.high.x, y.high.x, z.high.x), low: SIMD3(x.low.x, y.low.x, z.low.x))
@@ -60,5 +60,10 @@
         }
 
         func cross(_ other: Self) -> Self { next * other.next.next - next.next * other.next }
+    }
+
+    extension Solid {
+        @inline(__always)
+        static func lane(_ axis: Int, of way: SIMD3<Double>) -> Double { axis == 0 ? way.x : axis == 1 ? way.y : way.z }
     }
 #endif

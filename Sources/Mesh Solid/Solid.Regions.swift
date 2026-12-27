@@ -6,8 +6,7 @@
         struct Regions {
             private let cells: [Cell]
             private let arrangement: Arrangement
-            private var roots: [Int]
-            private var parts: [Int]
+            private let regions: [(above: Int, below: Int, part: Int)]
         }
     }
 
@@ -18,31 +17,25 @@
             self.cells = cells
             self.arrangement = arrangement
             let sites = arrangement.sites
-            var roots = Array(0..<(2 * cells.count))
+            var roots = Array(stride(from: 0, to: cells.count << 1, by: 1))
             var uses: [Solid.Edge: [(cell: Int, apex: Int, isForward: Bool)]] = [:]
             for (number, cell) in cells.enumerated() {
-                for (corner, edge) in Solid.edges(cell.ring).enumerated() {
-                    uses[edge.undirected, default: []].append((number, cell.ring[(corner + 2) % 3], edge.undirected == edge))
+                for (edge, apex) in zip(Solid.edges(cell.ring), [cell.ring.z, cell.ring.x, cell.ring.y]) {
+                    uses[edge.undirected, default: []].append((number, apex, edge.undirected == edge))
                 }
             }
             for (edge, around) in uses {
                 let order = Solid.Shell.turned(around.map(\.apex), around: edge, sites).map { around[$0] }
                 for (one, next) in zip(order, order.dropFirst() + order.prefix(1)) {
-                    let (first, second) = (
-                        Self.root(2 * one.cell + (one.isForward ? 0 : 1), &roots),
-                        Self.root(2 * next.cell + (next.isForward ? 1 : 0), &roots)
-                    )
-                    roots[Swift.max(first, second)] = Swift.min(first, second)
+                    Self.join(one.cell << 1 | (one.isForward ? 0 : 1), next.cell << 1 | (next.isForward ? 1 : 0), &roots)
                 }
             }
-            for number in roots.indices { roots[number] = Self.root(number, &roots) }
-            self.roots = roots
-            for number in cells.indices {
-                let (above, below) = (Self.root(2 * number, &roots), Self.root(2 * number + 1, &roots))
-                roots[Swift.max(above, below)] = Swift.min(above, below)
-            }
-            self.parts = cells.indices.map { Self.root(2 * $0, &roots) }
+            let sides = cells.indices.map { (above: Self.root($0 << 1, &roots), below: Self.root($0 << 1 | 1, &roots)) }
+            for (above, below) in sides { Self.join(above, below, &roots) }
+            self.regions = sides.map { ($0.above, $0.below, Self.root($0.above, &roots)) }
         }
+
+        private static func join(_ one: Int, _ other: Int, _ roots: inout [Int]) { roots[root(one, &roots)] = root(other, &roots) }
 
         private static func root(_ number: Int, _ roots: inout [Int]) -> Int {
             var number = number
@@ -59,20 +52,22 @@
             isLeft: (_ middle: SIMD3<Double>, _ radius: Double) -> Bool,
             isKept: (SIMD3<Double>) -> Bool
         ) throws(Failure) -> (cells: [Solid.Cell], doubt: Double) {
-            var sides: [Int: [(side: Int, area: Double)]] = [:]
-            for (number, cell) in cells.enumerated() {
+            var sides: [Int: (part: Int, members: [(side: Int, area: Double)])] = [:]
+            var parts: [Int: [Int]] = [:]
+            for (number, (cell, region)) in zip(cells, regions).enumerated() {
                 let area = area(cell)
-                sides[roots[2 * number], default: []].append((2 * number, area))
-                sides[roots[2 * number + 1], default: []].append((2 * number + 1, area))
+                sides[region.above, default: (region.part, [])].members.append((number << 1, area))
+                sides[region.below, default: (region.part, [])].members.append((number << 1 | 1, area))
+                parts[region.part, default: []].append(number)
             }
-            let boxes = Dictionary(grouping: cells.indices) { parts[$0] }.mapValues { box(around: $0) }
+            let boxes = parts.mapValues { box(around: $0) }
             let whole = box(around: Array(cells.indices))
             lazy var hierarchy = Bounding.Hierarchy(cells.indices.map { box(around: [$0]) })
             var keeps: [Int: Bool] = [:]
             var (mixed, inner) = (0.0, 0.0)
-            for (region, members) in sides {
+            for (region, (part, members)) in sides {
                 try check()
-                let own = members.map { $0.side / 2 }
+                let own = members.map { $0.side >> 1 }
                 let box = box(around: own)
                 let middle = box.centre
                 let half = box.upper - middle
@@ -82,14 +77,14 @@
                     keeps[region] = isKept(ball.middle)
                     continue
                 }
-                let isAlone = !boxes.contains { $0.key != parts[own[0]] && $0.value.overlaps(box) }
+                let isAlone = !boxes.contains { $0.key != part && $0.value.overlaps(box) }
                 let widest = members.sorted { ($1.area, $0.side) < ($0.area, $1.side) }.prefix(8)
                 var (inside, outside) = (0.0, 0.0)
                 var isBounded = true
                 for member in widest {
                     let found = isAlone ? self.middle(from: member.side, to: own) : self.middle(from: member.side, in: hierarchy)
                     guard let (middle, depth) = found else {
-                        if box == boxes[parts[own[0]]] { isBounded = false }
+                        if box == boxes[part] { isBounded = false }
                         continue
                     }
                     if isKept(middle) { inside += member.area * depth } else { outside += member.area * depth }
@@ -99,10 +94,10 @@
                 inner += inside
                 mixed += isKept ? outside : inside
             }
-            let result = cells.indices.map { number in
-                let isAbove = keeps[roots[2 * number]] ?? false
-                let isBelow = keeps[roots[2 * number + 1]] ?? false
-                var cell = cells[number]
+            let result = zip(cells, regions).map { cell, region in
+                let isAbove = keeps[region.above] ?? false
+                let isBelow = keeps[region.below] ?? false
+                var cell = cell
                 cell.above = SIMD2(isAbove ? 1 : 0, 0)
                 cell.change = SIMD2((isBelow ? 1 : 0) - (isAbove ? 1 : 0), 0)
                 return cell
@@ -113,16 +108,25 @@
         }
 
         private func corners(_ cell: Solid.Cell) -> (SIMD3<Double>, SIMD3<Double>, SIMD3<Double>) {
-            (arrangement.sites[cell.ring.x].near, arrangement.sites[cell.ring.y].near, arrangement.sites[cell.ring.z].near)
+            (place(cell.ring.x), place(cell.ring.y), place(cell.ring.z))
         }
+
+        private func place(_ corner: Int) -> SIMD3<Double> { arrangement.sites[corner].near }
+
+        private func cell(_ number: Int) -> Solid.Cell { cells[number] }
 
         private func box(around numbers: [Int]) -> Bounding.Box<Double> {
             var lower = SIMD3<Double>(repeating: .infinity)
             var upper = -lower
+            func include(_ place: SIMD3<Double>) {
+                lower = SIMD3(Swift.min(lower.x, place.x), Swift.min(lower.y, place.y), Swift.min(lower.z, place.z))
+                upper = SIMD3(Swift.max(upper.x, place.x), Swift.max(upper.y, place.y), Swift.max(upper.z, place.z))
+            }
             for number in numbers {
-                let (a, b, c) = corners(cells[number])
-                lower = pointwiseMin(lower, pointwiseMin(pointwiseMin(a, b), c))
-                upper = pointwiseMax(upper, pointwiseMax(pointwiseMax(a, b), c))
+                let (a, b, c) = corners(cell(number))
+                include(a)
+                include(b)
+                include(c)
             }
             (lower, upper) = (lower - Self.room, upper + Self.room)
             return Bounding.Box(lower: Vector([lower.x, lower.y, lower.z]), upper: Vector([upper.x, upper.y, upper.z]))
@@ -131,21 +135,21 @@
         private func area(_ cell: Solid.Cell) -> Double {
             let (a, b, c) = corners(cell)
             let area = Solid.Sweep.cross(b - a, c - a)
-            return (area * area).sum().squareRoot()
+            return Solid.Sweep.dot(area, area).squareRoot()
         }
 
         private func way(from side: Int) -> (origin: SIMD3<Double>, way: SIMD3<Double>) {
-            let cell = cells[side / 2]
+            let cell = cell(side >> 1)
             let (a, b, c) = corners(cell)
             let normal = Solid.Sweep.unit(arrangement.flats[cell.flat].near.normal)
-            return ((a + b + c) / 3, side.isMultiple(of: 2) ? normal : -normal)
+            return ((a + b + c) / 3, side & 1 == 0 ? normal : -normal)
         }
 
         private func middle(from side: Int, to others: [Int]) -> (point: SIMD3<Double>, depth: Double)? {
             let (origin, way) = way(from: side)
             var depth = Double.infinity
-            for number in others where number != side / 2 {
-                if let distance = distance(from: origin, along: way, to: cells[number]) { depth = Swift.min(depth, distance) }
+            for number in others where number != side >> 1 {
+                if let distance = distance(from: origin, along: way, to: cell(number)) { depth = Swift.min(depth, distance) }
             }
             return depth < .infinity ? (origin + way * (depth * 0.47), depth) : nil
         }
@@ -159,7 +163,7 @@
                 from: Vector([origin.x, origin.y, origin.z]),
                 along: Vector([way.x, way.y, way.z])
             ) { number, _ in
-                number == side / 2 ? nil : distance(from: origin, along: way, to: cells[number])
+                number == side >> 1 ? nil : distance(from: origin, along: way, to: cell(number))
             }
             return hit.map { (origin + way * ($0.distance * 0.47), $0.distance) }
         }
@@ -168,13 +172,13 @@
             let (a, b, c) = corners(cell)
             let (first, second, start) = (b - a, c - a, origin - a)
             let across = Solid.Sweep.cross(way, second)
-            let whole = (first * across).sum()
+            let whole = Solid.Sweep.dot(first, across)
             guard whole != 0 else { return nil }
-            let u = (start * across).sum() / whole
+            let u = Solid.Sweep.dot(start, across) / whole
             let turned = Solid.Sweep.cross(start, first)
-            let v = (way * turned).sum() / whole
+            let v = Solid.Sweep.dot(way, turned) / whole
             guard u >= 0, v >= 0, u + v <= 1 else { return nil }
-            let distance = (second * turned).sum() / whole
+            let distance = Solid.Sweep.dot(second, turned) / whole
             return distance > 0 ? distance : nil
         }
     }

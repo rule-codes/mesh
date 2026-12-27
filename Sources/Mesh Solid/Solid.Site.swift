@@ -36,27 +36,8 @@
         }
 
         convenience init(_ point: Solid.Homogeneous, scale: Int, incidences: Solid.Incidences = .init()) {
-            let isWhole = point.w == .one
-            func near(_ numerator: Integer) -> Double {
-                let (significand, exponent) =
-                    isWhole
-                    ? numerator.approximation(scaled: Double.self)
-                    : Rational.approximation(of: numerator, over: point.w, scaled: Double.self)
-                return Double(sign: .plus, exponent: exponent - scale, significand: significand)
-            }
-            let place = SIMD3(near(point.x), near(point.y), near(point.z))
-            let rest = SIMD3(
-                point.rest(0, from: place.x, scale: scale),
-                point.rest(1, from: place.y, scale: scale),
-                point.rest(2, from: place.z, scale: scale)
-            )
-            self.init(
-                near: place,
-                rough: (Solid.Twofold(high: place, low: rest), 0x1p-104),
-                scale: scale,
-                known: point,
-                incidences: incidences
-            )
+            let place = point.rough(scale: scale)
+            self.init(near: place.high, rough: (place, 0x1p-104), scale: scale, known: point, incidences: incidences)
         }
 
         static func at(
@@ -82,22 +63,6 @@
 
         var isWhole: Bool { meeting == nil && known.map { $0.w == .one } ?? true }
 
-        var fine: Solid.Twofold {
-            guard let meeting else { return rough.place }
-            let point = known ?? meeting.point
-            known = point
-            return Solid.Twofold(
-                high: near,
-                low: SIMD3(
-                    point.rest(0, from: near.x, scale: scale),
-                    point.rest(1, from: near.y, scale: scale),
-                    point.rest(2, from: near.z, scale: scale)
-                )
-            )
-        }
-
-        var exact: Solid.Triple { point.triple }
-
         func lies(on flat: Solid.Flat) -> Bool {
             if case .planes(let one, let two, let three)? = meeting { return one === flat || two === flat || three === flat }
             return false
@@ -108,8 +73,7 @@
         }
 
         private func isApart(from other: Solid.Site) -> Bool {
-            let way = (rough.place - other.rough.place).high
-            return pointwiseMax(way, -way).max() > rough.reach + other.rough.reach + 0x1p-100
+            (rough.place - other.rough.place).size.max() > rough.reach + other.rough.reach + 0x1p-100
         }
 
         func middle(_ other: Solid.Site) -> Solid.Site { Solid.Site.at(.middle(self, other), scale: scale) }

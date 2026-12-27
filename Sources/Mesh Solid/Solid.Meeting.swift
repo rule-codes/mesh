@@ -76,10 +76,10 @@
                 let place = (one.rough.place + two.rough.place + three.rough.place).over(Solid.Twofold(high: .init(repeating: 3), low: .zero))
                 return (place, one.rough.reach + two.rough.reach + three.rough.reach + 0x1p-98)
             }
-            let size = abs(divisor.high.x)
+            let size = divisor.high.x.magnitude
             guard size > 0x1p-24 else { return nil }
             let place = sum.over(divisor)
-            let largest = pointwiseMax(place.high, -place.high).max()
+            let largest = place.size.max()
             return (place, blur * (1 + largest) / size)
         }
     }

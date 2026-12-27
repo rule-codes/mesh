@@ -1,7 +1,9 @@
 #if Solid
-    import Mesh_Solid
+    import Integer
     import Point
     import Testing
+
+    @testable import Mesh_Solid
 
     extension `Mesh Tests` {
         private static func shaded<Scalar: BinaryFloatingPoint>(
@@ -56,6 +58,26 @@
                 #expect(union.vertices.contains(Space(x: x, y: y, z: 1)) && union.vertices.contains(Space(x: x, y: y, z: 3)))
             }
             #expect(try union.volume() == 10)
+        }
+
+        @Test
+        func `the point half way between two sites is exact where doubles cannot hold it`() {
+            let (one, other) = (Solid.Site(exactly: SIMD3(0, 1, 0x1p-60), scale: 60), Solid.Site(exactly: SIMD3(1, 1, 1), scale: 60))
+            let middle = one.middle(other)
+            #expect(middle.near == SIMD3(0.5, 1, 0.5))
+            let half = Solid.Homogeneous(x: Integer(1) << 60, y: Integer(1) << 61, z: Integer(1) << 60 + Integer(1), w: Integer(2))
+            #expect(middle.point.isSamePoint(as: half))
+            #expect(!middle.point.isSamePoint(as: one.point))
+            #expect(middle.isSame(as: other.middle(one)))
+            #expect(!middle.isSame(as: Solid.Site(exactly: SIMD3(0.5, 1, 0.5), scale: 60)))
+        }
+
+        @Test
+        func `the centre of three sites is a third of their sum`() {
+            let sites = [SIMD3(0, 0, 0), SIMD3(1, 0, 0.5), SIMD3(0, 1, 0.5)].map { Solid.Site(exactly: $0, scale: 4) }
+            let centre = Solid.Site.at(.centre(sites[0], sites[1], sites[2]), scale: 4)
+            #expect(centre.near == SIMD3(repeating: 1 / 3.0))
+            #expect(centre.point.isSamePoint(as: Solid.Homogeneous(x: Integer(16), y: Integer(16), z: Integer(16), w: Integer(3))))
         }
     }
 #endif

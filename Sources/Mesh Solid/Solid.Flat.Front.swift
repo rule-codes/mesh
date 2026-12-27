@@ -21,7 +21,7 @@
                 axis: axis,
                 u: (axis + 1) % 3,
                 v: (axis + 2) % 3,
-                up: normal[axis] > 0 ? 1 : -1
+                up: Solid.lane(axis, of: normal) > 0 ? 1 : -1
             )
         }
 

@@ -20,37 +20,55 @@
         init(exactly near: SIMD3<Double>, scale: Int) {
             func whole(_ value: Double) -> Integer {
                 guard value != 0 else { return .zero }
-                let digits = Int(value.significand * 0x1p52)
-                return Integer(value < 0 ? -digits : digits) << (Int(value.exponent) - Double.significandBitCount + scale)
+                let (digits, power) = Self.digits(of: value)
+                return digits << (power &+ scale)
             }
             self.init(x: whole(near.x), y: whole(near.y), z: whole(near.z), w: .one)
         }
 
-        func rest(_ axis: Int, from near: Double, scale: Int) -> Double {
+        private static func digits(of value: Double) -> (whole: Integer, power: Int) {
+            let digits = Integer(value.significand.significandBitPattern | 0x10_0000_0000_0000)
+            return (value < 0 ? -digits : digits, value.exponent &- Double.significandBitCount)
+        }
+
+        func rough(scale: Int) -> Solid.Twofold {
+            let isWhole = w == .one
+            func near(_ numerator: Integer) -> Double {
+                let (significand, exponent) =
+                    isWhole
+                    ? numerator.approximation(scaled: Double.self)
+                    : Rational.approximation(of: numerator, over: w, scaled: Double.self)
+                return Double(sign: .plus, exponent: exponent &- scale, significand: significand)
+            }
+            let place = SIMD3(near(x), near(y), near(z))
+            return Solid.Twofold(
+                high: place,
+                low: SIMD3(
+                    rest(of: x, from: place.x, scale: scale),
+                    rest(of: y, from: place.y, scale: scale),
+                    rest(of: z, from: place.z, scale: scale)
+                )
+            )
+        }
+
+        private func rest(of value: Integer, from near: Double, scale: Int) -> Double {
             guard near != 0 else { return 0 }
-            let value = self[axis]
-            if w == .one, value.length - value.magnitude.zeros.trailing <= Double.significandBitCount + 1 { return 0 }
-            let power = Int(near.exponent) - Double.significandBitCount
-            let digits = Integer(Int(near.significand * 0x1p52)) * w
-            let places = scale + power
-            let whole = near < 0 ? -digits : digits
-            let rest = places < 0 ? (value << -places) - whole : value - (whole << places)
+            if w == .one, value.length &- value.magnitude.zeros.trailing <= 53 { return 0 }
+            let (digits, power) = Self.digits(of: near)
+            let (whole, places) = (digits * w, power &+ scale)
+            let rest = places < 0 ? (value << places.magnitude) - whole : value - (whole << places)
             guard !rest.isZero else { return 0 }
             let (significand, exponent) = Rational.approximation(of: rest, over: w, scaled: Double.self)
-            return Double(sign: .plus, exponent: exponent - scale + Swift.min(places, 0), significand: significand)
+            return Double(sign: .plus, exponent: exponent &- scale &+ Swift.min(places, 0), significand: significand)
         }
 
         subscript(axis: Int) -> Integer { axis == 0 ? x : axis == 1 ? y : z }
 
         var whole: Solid.Whole { Solid.Whole(x, y, z) }
 
-        var triple: Solid.Triple {
-            func ratio(_ numerator: Integer) -> Rational {
-                do { return try Rational(numerator: numerator, denominator: w) } catch {
-                    preconditionFailure("A divisor is above zero")
-                }
-            }
-            return Solid.Triple(x: ratio(x), y: ratio(y), z: ratio(z))
+        func side(of way: Solid.Triple, through foot: Solid.Triple) -> Int {
+            let rise = way.dot(Solid.Triple(x: Rational(x), y: Rational(y), z: Rational(z))) - way.dot(foot) * Rational(w)
+            return w.isNegative ? -rise.direction : rise.direction
         }
 
         var halved: Self {

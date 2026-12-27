@@ -148,7 +148,7 @@
                 self.slope = slope
                 let steps = slope * 0x1p50
                 let way = SIMD3(steps.x.rounded(), steps.y.rounded(), steps.z.rounded())
-                self.flat = known ?? Solid.Flat(facing: way, through: site, scale: scale)
+                self.flat = known ?? Solid.Flat(facing: way, through: site)
             }
         }
 
@@ -182,7 +182,7 @@
 
         private static func meeting(_ first: Solid.Flat, _ others: ArraySlice<Level>, near site: Solid.Site, scale: Int) -> Solid.Site {
             func kept(_ axis: Int) -> Solid.Flat {
-                Solid.Flat(facing: SIMD3(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0), through: site, scale: scale)
+                Solid.Flat(facing: SIMD3(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0), through: site)
             }
             switch (others.first?.flat, others.dropFirst().first?.flat) {
             case (let second?, let third?): return Solid.Site.at(.planes(first, second, third), scale: scale)

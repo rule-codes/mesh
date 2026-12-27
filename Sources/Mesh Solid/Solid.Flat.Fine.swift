@@ -13,23 +13,9 @@
         private static let least = 0x1p-400
 
         init(_ key: Solid.Flat.Key, scale: Int) {
-            func parts(_ value: Integer, _ scale: Int) -> (high: Double, low: Double) {
-                let dropped = Swift.max(value.length - 106, 0)
-                guard let digits = (value.magnitude >> dropped).exactly(UInt128.self) else {
-                    preconditionFailure("A number of 106 digits fits")
-                }
-                let sign = value.isNegative ? -1.0 : 1.0
-                let (above, below) = (Double(UInt64(digits >> 53)), Double(UInt64(digits & (1 << 53 - 1))))
-                let first = sign * Double(sign: .plus, exponent: dropped - scale + 53, significand: above)
-                let second = sign * Double(sign: .plus, exponent: dropped - scale, significand: below)
-                let high = first + second
-                return (high, second - (high - first))
-            }
             let exponent = Swift.max(key.normal.x.length, key.normal.y.length, key.normal.z.length)
-            let (x, y, z) = (parts(key.normal.x, exponent), parts(key.normal.y, exponent), parts(key.normal.z, exponent))
-            let level = parts(key.offset, exponent + scale)
-            self.normal = Solid.Twofold(high: SIMD3(x.high, y.high, z.high), low: SIMD3(x.low, y.low, z.low))
-            self.offset = Solid.Twofold(high: SIMD3(repeating: level.high), low: SIMD3(repeating: level.low))
+            self.normal = Solid.Homogeneous(x: key.normal.x, y: key.normal.y, z: key.normal.z, w: .one).rough(scale: exponent)
+            self.offset = Solid.Homogeneous(x: key.offset, y: .zero, z: .zero, w: .one).rough(scale: exponent &+ scale).lane(0)
             self.reach = 0x1p-104
         }
 
@@ -43,27 +29,28 @@
             self.init(normal, errors: errors, through: a)
         }
 
-        init?(facing way: SIMD3<Double>, through site: Solid.Site) {
-            self.init(Solid.Twofold(high: way, low: .zero), errors: .zero, through: site)
+        init(facing way: SIMD3<Double>, through site: Solid.Site) {
+            let isDown = way.x == 0 ? way.y == 0 ? way.z < 0 : way.y < 0 : way.x < 0
+            self.init(Solid.Twofold(high: way, low: .zero), error: 0, isDown: isDown, through: site)
         }
 
         private init?(_ normal: Solid.Twofold, errors: SIMD3<Double>, through site: Solid.Site) {
             let size = normal.size
             let (largest, error) = (size.max(), errors.max())
-            guard largest > Self.least, largest.isFinite, error < largest * 0x1p-60 else { return nil }
-            var sign = 0.0
-            for axis in 0..<3 where sign == 0 {
-                if size[axis] > errors[axis] {
-                    sign = normal.high[axis] > 0 ? 1 : -1
-                } else if errors[axis] > 0 {
-                    return nil
-                }
-            }
-            let unit = sign * Double(sign: .plus, exponent: -Int(largest.exponent) - 1, significand: 1)
+            let reach = size + errors
+            let axis = reach.x > 0 ? 0 : reach.y > 0 ? 1 : 2
+            guard largest > Self.least, largest.isFinite, error < largest * 0x1p-60,
+                Solid.lane(axis, of: size) > Solid.lane(axis, of: errors)
+            else { return nil }
+            self.init(normal, error: error, isDown: Solid.lane(axis, of: normal.high) < 0, through: site)
+        }
+
+        private init(_ normal: Solid.Twofold, error: Double, isDown: Bool, through site: Solid.Site) {
+            let unit = (isDown ? -0.5 : 0.5) / normal.size.max().binade
             let scaled = Solid.Twofold(high: normal.high * unit, low: normal.low * unit)
             self.normal = scaled
             self.offset = scaled.dot(site.rough.place)
-            self.reach = 4 * abs(error * unit) + 4 * site.rough.reach + 0x1p-100
+            self.reach = 4 * (error * unit).magnitude + 4 * site.rough.reach + 0x1p-100
         }
 
         private static func isPlain(_ size: SIMD3<Double>) -> Bool {

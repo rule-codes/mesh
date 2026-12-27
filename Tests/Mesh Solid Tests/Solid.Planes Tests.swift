@@ -5,7 +5,7 @@
 
     @Suite struct `Solid.Planes Tests` {
         static func flat(_ way: SIMD3<Double>, through place: SIMD3<Double>) -> Solid.Flat {
-            Solid.Flat(facing: way, through: Solid.Site(exactly: place, scale: 0), scale: 0)
+            Solid.Flat(facing: way, through: Solid.Site(exactly: place, scale: 0))
         }
 
         @Test

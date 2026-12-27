@@ -335,7 +335,7 @@
             return arrangement.sites.map { site in
                 let product = near * site.near
                 return Solid.direction(product.x + product.y + product.z - level) {
-                    normal.dot(site.exact - foot).direction
+                    site.point.side(of: normal, through: foot)
                 }
             }
         }
