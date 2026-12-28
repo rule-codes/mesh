@@ -1,21 +1,14 @@
 import Mesh
+import Random
 import Testing
 
 private typealias Position = Point<3, Double>
 private typealias Sampler = Mesh<Position>.Sampler<Double>
 
 private struct Mixer {
-    var state: UInt64
+    var generator: Random.Splitmix64
 
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-
-    mutating func unit() -> Double { Double(next() >> 11) * 0x1p-53 }
+    mutating func unit() -> Double { Double(generator.next() >> 11) * 0x1p-53 }
 
     mutating func location(on sampler: Sampler) -> Sampler.Location {
         let (u, v, w) = (unit(), unit(), unit())
@@ -46,7 +39,7 @@ struct `Mesh.Sampler Tests` {
         let mesh = try Mesh(vertices: [at(0, 0, 0), at(4, 0, 0), at(3, 1, 0), at(1, 1, 0)], faces: [Polygon(0, 1, 2, 3)])
         let sampler = try #require(Sampler(mesh))
         #expect(sampler.area == 3)
-        var generator = Mixer(state: 1)
+        var generator = Mixer(generator: Random.Splitmix64(seed: 1))
         let draws = 60_000
         var left = 0
         for _ in 0..<draws where generator.location(on: sampler).position.x < 2 { left += 1 }
@@ -74,7 +67,7 @@ struct `Mesh.Sampler Tests` {
     func `A place on a triangle lies inside it, with weights that add up to one`() throws {
         let mesh = try Mesh(vertices: [at(0, 0, 0), at(4, 0, 0), at(0, 4, 0)], faces: [Polygon(0, 1, 2)])
         let sampler = try #require(Sampler(mesh))
-        var generator = Mixer(state: 3)
+        var generator = Mixer(generator: Random.Splitmix64(seed: 3))
         for _ in 0..<2000 {
             let location = generator.location(on: sampler)
             #expect(location.weights.allSatisfy { $0 >= 0 })
@@ -92,7 +85,7 @@ struct `Mesh.Sampler Tests` {
         )
         let sampler = try #require(Sampler(mesh))
         #expect(abs(sampler.area - 7) < 1e-12)
-        var generator = Mixer(state: 11)
+        var generator = Mixer(generator: Random.Splitmix64(seed: 11))
         var counts = [0, 0, 0, 0]
         let draws = 30_000
         for _ in 0..<draws {
@@ -115,7 +108,7 @@ struct `Mesh.Sampler Tests` {
         let mesh = try Mesh<Position>.sphere(radius: 2, meridians: 12, parallels: 8)
         let sampler = try #require(Sampler(mesh))
         let normals: [Vector<3, Double>] = mesh.normals(per: .vertex)
-        var generator = Mixer(state: 5)
+        var generator = Mixer(generator: Random.Splitmix64(seed: 5))
         for _ in 0..<200 {
             let location = generator.location(on: sampler)
             let normal = try #require(sampler.interpolate(normals, at: location))

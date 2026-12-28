@@ -21,6 +21,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/plane", branch: "main"),
         .package(url: "https://github.com/rule-codes/point", branch: "main"),
         .package(url: "https://github.com/rule-codes/polygon", branch: "main"),
+        .package(url: "https://github.com/rule-codes/random", branch: "main"),
         .package(url: "https://github.com/rule-codes/rational", branch: "main"),
         .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
         .package(url: "https://github.com/rule-codes/trigonometry", branch: "main"),
@@ -65,6 +66,7 @@ let package = Package(
                 .product(name: "Rational", package: "rational", condition: .when(traits: ["Solid"])),
                 .product(name: "Standard Library Extensions", package: "standard-library-extensions", condition: .when(traits: ["Solid"])),
                 .product(name: "Vector", package: "vector", condition: .when(traits: ["Solid"])),
+                .product(name: "Random", package: "random", condition: .when(traits: ["Solid"])),
             ]
         ),
         .testTarget(
@@ -73,6 +75,7 @@ let package = Package(
                 .target(name: "Mesh"),
                 .product(name: "Point", package: "point"),
                 .product(name: "Standard Library Extensions", package: "standard-library-extensions"),
+                .product(name: "Random", package: "random"),
             ]
         ),
     ],

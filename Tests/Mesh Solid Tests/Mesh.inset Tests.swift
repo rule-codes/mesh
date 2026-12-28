@@ -1,6 +1,7 @@
 #if Solid
     import Mesh_Solid
     import Point
+    import Random
     import Testing
     import Vector
 
@@ -214,12 +215,9 @@
             faces: Int,
             volume: Double
         ) throws {
-            var state = UInt64(seed) &* 7919 &+ 17
+            var generator = Random.Splitmix64(seed: UInt64(seed) &* 7919 &+ 17)
             func chance(_ low: Double, _ high: Double) -> Double {
-                state &+= 0x9E37_79B9_7F4A_7C15
-                var value = (state ^ (state >> 30)) &* 0xBF58_476D_1CE4_E5B9
-                value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-                return low + (high - low) * (Double((value ^ (value >> 31)) >> 11) * 0x1p-53)
+                low + (high - low) * (Double(generator.next() >> 11) * 0x1p-53)
             }
             func count(_ number: Int) -> Int { Int(chance(0, 1) * Double(number)) }
             func shape() throws -> Mesh<Space> {
