@@ -4,13 +4,17 @@ Use this package when you need a surface as data: a list of vertices and a list 
 
 Class: atom.
 
-Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €1,000 a year.
+Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €2,000 a year.
 
 ## Install
 
 - `.package(url: "https://github.com/rule-codes/mesh", branch: "main")`
 - `.product(name: "Mesh", package: "mesh")`
 - `.product(name: "Mesh Solid", package: "mesh")`, which needs `traits: ["Solid"]` on the `.package` line
+
+Module `Tagged` here has the same name as the one of pointfreeco/swift-tagged; to use both, write:
+
+`.product(name: "Tagged", package: "swift-tagged", moduleAliases: ["Tagged": "PointFreeTagged"])`
 
 ## Products
 
@@ -48,4 +52,5 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 - `Mesh.Blend` (struct)
 - `Mesh.Blend.Surface` (enum)
+- `Mesh.Enclosure` (struct)
 - `Mesh.Operation` (enum)
