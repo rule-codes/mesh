@@ -52,7 +52,7 @@ extension Mesh<SIMD3<Double>>.Reduction {
         var isChanged = true
         while isChanged {
             isChanged = false
-            for vertex in points.indices where isPending[vertex] {
+            for vertex in isPending.indices where isPending[vertex] {
                 isPending[vertex] = false
                 let fan = numbers(around: vertex)
                 guard isInner(vertex, in: fan), let found = collapse(of: vertex, in: fan, follows: follows) else { continue }

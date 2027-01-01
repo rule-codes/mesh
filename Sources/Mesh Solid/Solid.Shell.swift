@@ -176,7 +176,7 @@
         }
 
         private func ordered(_ uses: [Use], around edge: Solid.Edge, _ sites: [Solid.Site]) -> [Use] {
-            Self.turned(uses.map { corner($0.last) }, around: edge, sites).map { uses[$0] }
+            Self.turned(uses, around: edge, sites) { corner($0.last) }
         }
 
         static func dot(_ one: SIMD3<Double>, _ other: SIMD3<Double>) -> Double {
@@ -186,16 +186,18 @@
 
         private static func span(_ way: SIMD3<Double>) -> Double { way.x.magnitude + way.y.magnitude + way.z.magnitude }
 
-        static func turned(_ corners: [Int], around edge: Solid.Edge, _ sites: [Solid.Site]) -> [Int] {
-            guard corners.count > 2 else { return Array(corners.indices) }
+        static func turned<Use>(
+            _ uses: [Use],
+            around edge: Solid.Edge,
+            _ sites: [Solid.Site],
+            apex: (Use) -> Int
+        ) -> [Use] {
+            guard uses.count > 2, let least = uses.first else { return uses }
             let (start, end) = (site(edge.start, sites), site(edge.end, sites))
-            let apexes = corners.map { site($0, sites) }
             let axis = end.near - start.near
-            func apex(_ place: Int) -> Solid.Site { site(place, apexes) }
-            func way(_ place: Int) -> SIMD3<Double> { apex(place).near - start.near }
             func abs(_ way: SIMD3<Double>) -> SIMD3<Double> { SIMD3(way.x.magnitude, way.y.magnitude, way.z.magnitude) }
-            func turn(_ one: Int, _ other: Int) -> Int {
-                let (a, b) = (way(one), way(other))
+            func turn(_ one: Solid.Site, _ other: Solid.Site) -> Int {
+                let (a, b) = (one.near - start.near, other.near - start.near)
                 let (first, second) = (
                     SIMD3(a.y * b.z, a.z * b.x, a.x * b.y), SIMD3(a.z * b.y, a.x * b.z, a.y * b.x)
                 )
@@ -204,21 +206,20 @@
                 let terms = abs(first) + abs(second)
                 let bound = (dot(abs(axis), terms) + (terms.x + terms.y + terms.z) + x * (y + z)) * 0x1p-48 + (x + y + z) * 0x1p-96
                 return Solid.direction(value, within: Swift.min(bound, Solid.wide)) {
-                    guard one != other,
-                        !start.incidences.sharesPlane(with: end.incidences, apex(one).incidences, apex(other).incidences)
-                    else { return 0 }
+                    guard !start.incidences.sharesPlane(with: end.incidences, one.incidences, other.incidences) else { return 0 }
                     return end.point.way(from: start.point)
-                        .dot(apex(one).point.way(from: start.point).cross(apex(other).point.way(from: start.point)))
+                        .dot(one.point.way(from: start.point).cross(other.point.way(from: start.point)))
                         .direction
                 }
             }
-            let quarters = corners.indices.map { place in
-                guard place > 0 else { return 0 }
-                let turned = turn(0, place)
-                return turned > 0 ? 1 : turned < 0 ? 3 : 2
+            let first = site(apex(least), sites)
+            let turned = uses.enumerated().map { place, use in
+                let apex = site(apex(use), sites)
+                guard place > 0 else { return (use: use, apex: apex, quarter: 0) }
+                let turned = turn(first, apex)
+                return (use: use, apex: apex, quarter: turned > 0 ? 1 : turned < 0 ? 3 : 2)
             }
-            func quarter(_ place: Int) -> Int { quarters[place] }
-            return corners.indices.sorted { quarter($0) != quarter($1) ? quarter($0) < quarter($1) : turn($0, $1) > 0 }
+            return turned.sorted { $0.quarter != $1.quarter ? $0.quarter < $1.quarter : turn($0.apex, $1.apex) > 0 }.map(\.use)
         }
     }
 #endif

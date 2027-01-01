@@ -25,7 +25,7 @@
                 }
             }
             for (edge, around) in uses {
-                let order = Solid.Shell.turned(around.map(\.apex), around: edge, sites).map { around[$0] }
+                let order = Solid.Shell.turned(around, around: edge, sites) { $0.apex }
                 for (one, next) in zip(order, order.dropFirst() + order.prefix(1)) {
                     Self.join(one.cell << 1 | (one.isForward ? 0 : 1), next.cell << 1 | (next.isForward ? 1 : 0), &roots)
                 }

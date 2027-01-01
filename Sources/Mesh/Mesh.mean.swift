@@ -194,15 +194,14 @@ extension Mesh {
         within limit: Scalar
     ) -> (of: [Int], widest: [(face: Int, normal: Vector<3, Scalar>)]) where Vertex == Point<3, Scalar> {
         let uses = uses()
-        var levels = [Int?](repeating: nil, count: flats.count)
+        var levels = flats.map { (flat: $0, number: Int?.none) }
         var widest: [(face: Int, normal: Vector<3, Scalar>)] = []
         var pending: [Polygon<Index<Vertex>>] = []
         func take(_ number: Int, where isLevel: (Flat<Scalar>) -> Bool) {
-            guard levels[number] == nil else { return }
-            let flat = flats[number]
-            guard isLevel(flat) else { return }
-            levels[number] = widest.count
-            pending.append(flat.face)
+            let level = levels[number]
+            guard level.number == nil, isLevel(level.flat) else { return }
+            levels[number].number = widest.count
+            pending.append(level.flat.face)
         }
         for (number, seed) in flats.enumerated().sorted(by: { ($1.element.size, $0.offset) < ($0.element.size, $1.offset) }) {
             take(number) { _ in true }
@@ -224,7 +223,7 @@ extension Mesh {
             }
             widest.append((number, seed.normal))
         }
-        return (levels.compactMap { $0 }, widest)
+        return (levels.compactMap(\.number), widest)
     }
 
     @inlinable
