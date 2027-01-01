@@ -1,8 +1,9 @@
 import Mesh
+import Standard_Library_Extensions_Test_Support
 import Testing
 
 extension `Mesh Tests` {
-    @Suite(.timeLimit(.minutes(1))) struct `A mesh cannot be cut into zero cells` {}
+    @Suite(.hang) struct `A mesh cannot be cut into zero cells` {}
 }
 
 extension `Mesh Tests`.`A mesh cannot be cut into zero cells` {

@@ -1,7 +1,8 @@
 import Mesh
+import Standard_Library_Extensions_Test_Support
 import Testing
 
-@Suite(.timeLimit(.minutes(1))) struct `Mesh.Reduction Tests` {
+@Suite(.hang) struct `Mesh.Reduction Tests` {
     typealias Space = Point<3, Double>
 
     struct Question: Equatable {

@@ -1,7 +1,8 @@
 import Mesh
+import Standard_Library_Extensions_Test_Support
 import Testing
 
-@Suite(.timeLimit(.minutes(1))) struct `Mesh.Merging Tests` {
+@Suite(.hang) struct `Mesh.Merging Tests` {
     typealias Space = Point<3, Double>
 
     static let square = [(0.0, 0.0, 0.0), (2, 0, 0), (2, 2, 0), (0, 2, 0), (1, 1, 0)]
