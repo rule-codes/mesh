@@ -110,7 +110,7 @@
         ) throws(Failure) {
             var pairs: [(Use, Use)] = []
             pairs.reserveCapacity(2 &* pieces.count)
-            try Solid.Uses(of: pieces.lazy.map(\.ring)).forEach { edge, slots throws(Failure) in
+            try Solid.Uses(of: pieces.lazy.map({ $0.ring })).forEach { edge, slots throws(Failure) in
                 try check()
                 let uses = slots.map { _, slot in Use(slot: slot, isForward: corner(slot) == edge.start) }
                 let around = uses.count > 2 ? ordered(uses, around: edge, sites) : uses
@@ -219,7 +219,7 @@
                 let turned = turn(first, apex)
                 return (use: use, apex: apex, quarter: turned > 0 ? 1 : turned < 0 ? 3 : 2)
             }
-            return turned.sorted { $0.quarter != $1.quarter ? $0.quarter < $1.quarter : turn($0.apex, $1.apex) > 0 }.map(\.use)
+            return turned.sorted { $0.quarter != $1.quarter ? $0.quarter < $1.quarter : turn($0.apex, $1.apex) > 0 }.map({ $0.use })
         }
     }
 #endif

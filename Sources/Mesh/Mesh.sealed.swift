@@ -43,7 +43,7 @@ extension Mesh {
                 )
             }
         }
-        guard uses.values.allSatisfy({ all in 2 * all.count(where: \.isForward) == all.count }) else { return mesh }
+        guard uses.values.allSatisfy({ all in 2 * all.count(where: { $0.isForward }) == all.count }) else { return mesh }
         func parent(_ slot: Int) -> Int { roots[slot] }
         func root(_ slot: Int) -> Int {
             var slot = slot
@@ -72,7 +72,7 @@ extension Mesh {
                 if one.quarter != other.quarter { return one.quarter < other.quarter }
                 return turn(one.way, other.way) > 0
             }
-            .map(\.side)
+            .map({ $0.side })
         }
         var pairs: [(forward: Side, backward: Side)] = []
         for sides in edges.lazy.compactMap({ uses[$0] }) {

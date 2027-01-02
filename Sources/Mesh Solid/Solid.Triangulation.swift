@@ -98,7 +98,7 @@
                     for edge in Solid.edges(piece.ring) { if let side = side(edge) { self[side: side].triangle = number } }
                 }
                 spread()
-                return (pieces.map { Solid.mapped($0.ring) { corner($0).number } }, self.pieces.map(\.part))
+                return (pieces.map { Solid.mapped($0.ring) { corner($0).number } }, self.pieces.map({ $0.part }))
             }
         }
 

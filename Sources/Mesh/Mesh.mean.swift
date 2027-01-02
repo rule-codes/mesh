@@ -69,7 +69,7 @@ extension Mesh {
         on level: (mesh: Self, of: [Int])
     ) -> Self where Vertex == Point<3, Scalar> {
         let moved = level.mesh.moved(by: distance)
-        let corners = Set(level.mesh.faces.lazy.flatMap(\.vertices))
+        let corners = Set(level.mesh.faces.lazy.flatMap({ $0.vertices }))
         var added: [Index<Vertex>: Vertex] = [:]
         func isPlaced(_ corner: Index<Vertex>) -> Bool { corners.contains(corner) || added[corner] != nil }
         var sides = [[Segment<Index<Vertex>>]](repeating: [], count: level.mesh.faces.count)
@@ -165,7 +165,7 @@ extension Mesh {
 
     @inlinable
     internal func placed<Scalar: BinaryFloatingPoint>(at vertices: [Vertex]) -> Self where Vertex == Point<3, Scalar> {
-        let places = vertices.map(\.coordinates)
+        let places = vertices.map({ $0.coordinates })
         return Self(
             validated: vertices,
             faces: faces.map { face in
@@ -223,7 +223,7 @@ extension Mesh {
             }
             widest.append((number, seed.normal))
         }
-        return (levels.compactMap(\.number), widest)
+        return (levels.compactMap({ $0.number }), widest)
     }
 
     @inlinable
@@ -258,7 +258,7 @@ extension Mesh {
                 }
             }
             if !split.isEmpty {
-                let seeds = Set(widest.map(\.face))
+                let seeds = Set(widest.map({ $0.face }))
                 let others = zip(levels, flats).enumerated()
                     .filter { split.contains($0.element.0) && !seeds.contains($0.offset) }
                     .sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }

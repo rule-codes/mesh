@@ -36,7 +36,7 @@
                 borders.filter { border in
                     let rise = Self.dot(border.start.end - border.start.place, border.wall.way)
                     return (rise - self.distance).magnitude > 0x1p-20 * self.distance
-                }.map(\.wall.group)
+                }.map({ $0.wall.group })
             )
             let isPlain = short.isDisjoint(with: bent)
             let broken = Self.spreading(borders).filter { folded.contains($0) || isPlain && short.contains($0) }
@@ -171,8 +171,8 @@
         }
 
         private static func spreading(_ borders: [Border]) -> Set<Int> {
-            let neighbours = Dictionary(grouping: borders, by: \.wall.group).mapValues { $0.map(\.beside.group) }
-            var found = Set(borders.filter { dot($0.beside.way, $0.outward) > 0x1p-30 }.map(\.wall.group))
+            let neighbours = Dictionary(grouping: borders, by: { $0.wall.group }).mapValues { $0.map({ $0.beside.group }) }
+            var found = Set(borders.filter { dot($0.beside.way, $0.outward) > 0x1p-30 }.map({ $0.wall.group }))
             var pending = Array(found)
             while let group = pending.popLast() {
                 neighbours[group]?.forEach { beside in
@@ -198,7 +198,7 @@
             }
             var folded: Set<Int> = []
             var short: Set<Int> = []
-            for (group, sides) in Dictionary(grouping: borders, by: \.wall.group) {
+            for (group, sides) in Dictionary(grouping: borders, by: { $0.wall.group }) {
                 let isFolded = sides.contains(where: isFolded)
                 if isFolded { folded.insert(group) }
                 if isFolded || sides.contains(where: { isShort($0, sides) }) {

@@ -100,7 +100,7 @@
 
     extension Solid.Depth {
         init<Scalar: BinaryFloatingPoint>(of mesh: Mesh<Point<3, Scalar>>) {
-            self.init(Solid.Sweep.rings(mesh, of: Solid.Sweep.places(mesh)).map(\.vertices))
+            self.init(Solid.Sweep.rings(mesh, of: Solid.Sweep.places(mesh)).map({ $0.vertices }))
         }
     }
 #endif

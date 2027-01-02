@@ -516,7 +516,7 @@
             var cells = cells
             var beside = [Int](repeating: -1, count: 3 * cells.count)
             func link(_ slot: Int, to other: Int) { beside[slot] = other }
-            Solid.Uses(of: cells.lazy.map(\.ring)).forEach { _, uses in
+            Solid.Uses(of: cells.lazy.map({ $0.ring })).forEach { _, uses in
                 guard uses.count == 2, let one = uses.first?.slot, let other = uses.last?.slot else { return }
                 link(one, to: other)
                 link(other, to: one)
